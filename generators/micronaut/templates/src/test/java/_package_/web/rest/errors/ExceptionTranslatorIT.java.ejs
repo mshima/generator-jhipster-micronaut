@@ -1,34 +1,32 @@
-package <%=packageName%>.web.rest.errors;
+package <%= packageName %>.web.rest.errors;
+
+import static <%= packageName %>.security.TestAuthenticationFetcher.asUser;
+import static <%= packageName %>.test.util.TestUtil.exchange;
+import static <%= packageName %>.test.util.TestUtil.problem;
+import static org.assertj.core.api.Assertions.assertThat;
 
 <%_ if (cacheProvider === 'redis') { _%>
 import <%= packageName %>.RedisTestContainerExtension;
+import org.junit.jupiter.api.extension.ExtendWith;
 <%_ } _%>
-import <%=packageName%>.<%= mainClass %>;
-import <%=packageName%>.web.rest.errors.handlers.ProblemHandler;
-import io.micronaut.core.type.Argument;
+import <%= packageName %>.<%= mainClass %>;
+import <%= packageName %>.web.rest.errors.handlers.ProblemHandler;
+import io.micronaut.context.annotation.Value;
+import io.micronaut.http.HttpHeaders;
 import io.micronaut.http.HttpRequest;
 import io.micronaut.http.HttpResponse;
 import io.micronaut.http.HttpStatus;
 import io.micronaut.http.MediaType;
-import io.micronaut.rxjava3.http.client.Rx3HttpClient;
 import io.micronaut.http.client.annotation.Client;
-import io.micronaut.http.client.exceptions.HttpClientResponseException;
+import io.micronaut.rxjava3.http.client.Rx3HttpClient;
 import io.micronaut.test.extensions.junit5.annotation.MicronautTest;
-import org.junit.jupiter.api.Test;
-<%_ if (cacheProvider === 'redis') { _%>
-import org.junit.jupiter.api.extension.ExtendWith;
-<%_ } _%>
-import org.zalando.problem.Problem;
-
 import jakarta.inject.Inject;
-
 import java.util.List;
 import java.util.Map;
-
-import static org.assertj.core.api.Assertions.assertThat;
+import org.junit.jupiter.api.Test;
 
 /**
- * Integration tests exception conditions.
+ * Integration tests of the error responses: every one is a problem JSON with what the clients read.
  */
 <%_ if (cacheProvider === 'redis') { _%>
 @ExtendWith(RedisTestContainerExtension.class)
@@ -36,87 +34,178 @@ import static org.assertj.core.api.Assertions.assertThat;
 @MicronautTest(application = <%= mainClass %>.class)
 public class ExceptionTranslatorIT {
 
-    @Inject @Client("/")
+    private static final String BASE_URL = "/api/exception-translator-test";
+
+    @Inject
+    @Client("/")
     Rx3HttpClient client;
 
+    @Value("${jhipster.clientApp.name}")
+    String applicationName;
+
+<%_ if (databaseTypeSql) { _%>
     @Test
+    public void testDataIntegrityViolation() throws Exception {
+        HttpResponse<?> response = exchange(client, asUser(HttpRequest.GET(BASE_URL + "/data-integrity-violation")));
+
+        assertProblem(response, HttpStatus.BAD_REQUEST, BASE_URL + "/data-integrity-violation");
+        assertThat(problem(response).get("message")).isEqualTo(ErrorConstants.ERR_DATA_INTEGRITY_VIOLATION);
+        assertThat(problem(response)).doesNotContainKey("fieldErrors");
+    }
+
+<%_ } _%>
+    @Test
+    public void testUnreadableBody() throws Exception {
+        HttpResponse<?> response = exchange(
+            client,
+            asUser(HttpRequest.POST(BASE_URL + "/method-argument", "{").contentType(MediaType.APPLICATION_JSON_TYPE))
+        );
+
+        assertProblem(response, HttpStatus.BAD_REQUEST, BASE_URL + "/method-argument");
+        assertThat(problem(response).get("message")).isEqualTo("error.http.400");
+        assertThat(problem(response).get("detail")).isEqualTo("Failed to read request");
+        assertThat(problem(response)).doesNotContainKey("fieldErrors");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
     public void testMethodArgumentNotValid() throws Exception {
+        HttpResponse<?> response = exchange(client, asUser(HttpRequest.POST(BASE_URL + "/method-argument", new TestDTO())));
 
-        HttpResponse<String> response = client.exchange(HttpRequest.POST("/test/method-argument", new TestDTO()).contentType(MediaType.APPLICATION_JSON_TYPE), Argument.of(String.class), Argument.of(Problem.class)).onErrorReturn(t -> (HttpResponse<String>) ((HttpClientResponseException) t).getResponse()).blockingFirst();
-        Problem problem = response.getBody(Problem.class).get();
-        List<Map> fieldErrors = (List<Map>) problem.getParameters().get("fieldErrors");
-
-        assertThat(response.status().getCode()).isEqualTo(HttpStatus.BAD_REQUEST.getCode());
-        assertThat(response.getContentType()).hasValue(ProblemHandler.PROBLEM);
-        assertThat(problem.getParameters().get("message")).isEqualTo(ErrorConstants.ERR_VALIDATION);
-        assertThat(fieldErrors.get(0).get("objectName")).isEqualTo("testDTO");
+        assertProblem(response, HttpStatus.BAD_REQUEST, BASE_URL + "/method-argument");
+        assertThat(problem(response).get("message")).isEqualTo(ErrorConstants.ERR_VALIDATION);
+        assertThat(problem(response).get("type")).isEqualTo(ErrorConstants.CONSTRAINT_VIOLATION_TYPE.toString());
+        List<Map<String, String>> fieldErrors = (List<Map<String, String>>) problem(response).get("fieldErrors");
+        assertThat(fieldErrors).hasSize(1);
+        assertThat(fieldErrors.get(0).get("objectName")).isEqualTo("test");
         assertThat(fieldErrors.get(0).get("field")).isEqualTo("test");
         assertThat(fieldErrors.get(0).get("message")).isEqualTo("must not be null");
+        assertThat(fieldErrors.get(0).get("code")).isEqualTo("NotNull");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    public void testMethodValidationOfAParameter() throws Exception {
+        TestDTO testDTO = new TestDTO();
+        testDTO.setTest("test");
+
+        HttpResponse<?> response = exchange(client, asUser(HttpRequest.POST(BASE_URL + "/method-validation/abcdef", testDTO)));
+
+        assertProblem(response, HttpStatus.BAD_REQUEST, BASE_URL + "/method-validation/abcdef");
+        assertThat(problem(response).get("message")).isEqualTo(ErrorConstants.ERR_VALIDATION);
+        List<Map<String, String>> fieldErrors = (List<Map<String, String>>) problem(response).get("fieldErrors");
+        assertThat(fieldErrors).hasSize(1);
+        assertThat(fieldErrors.get(0).get("objectName")).isEqualTo("exceptionTranslatorTestController");
+        assertThat(fieldErrors.get(0).get("field")).isEqualTo("name");
+        assertThat(fieldErrors.get(0).get("code")).isEqualTo("Size");
     }
 
     @Test
     public void testMissingRequestPartException() throws Exception {
-        HttpResponse<String> response = client.exchange(HttpRequest.GET("/test/missing-servlet-request-part"), Argument.of(String.class), Argument.of(Problem.class)).onErrorReturn(t -> (HttpResponse<String>) ((HttpClientResponseException) t).getResponse()).blockingFirst();
-        Problem problem = response.getBody(Problem.class).get();
+        HttpResponse<?> response = exchange(client, asUser(HttpRequest.GET(BASE_URL + "/missing-servlet-request-part")));
 
-        assertThat(response.status().getCode()).isEqualTo(HttpStatus.BAD_REQUEST.getCode());
-        assertThat(response.getContentType()).hasValue(ProblemHandler.PROBLEM);
-        assertThat(problem.getParameters().get("message")).isEqualTo("error.http.400");
+        assertProblem(response, HttpStatus.BAD_REQUEST, BASE_URL + "/missing-servlet-request-part");
+        assertThat(problem(response).get("message")).isEqualTo("error.http.400");
     }
 
     @Test
     public void testMissingServletRequestParameterException() throws Exception {
-        HttpResponse<String> response = client.exchange(HttpRequest.GET("/test/missing-servlet-request-parameter"), Argument.of(String.class), Argument.of(Problem.class)).onErrorReturn(t -> (HttpResponse<String>) ((HttpClientResponseException) t).getResponse()).blockingFirst();
-        Problem problem = response.getBody(Problem.class).get();
+        HttpResponse<?> response = exchange(client, asUser(HttpRequest.GET(BASE_URL + "/missing-servlet-request-parameter")));
 
-        assertThat(response.status().getCode()).isEqualTo(HttpStatus.BAD_REQUEST.getCode());
-        assertThat(response.getContentType()).hasValue(ProblemHandler.PROBLEM);
-        assertThat(problem.getParameters().get("message")).isEqualTo("error.http.400");
+        assertProblem(response, HttpStatus.BAD_REQUEST, BASE_URL + "/missing-servlet-request-parameter");
+        assertThat(problem(response).get("message")).isEqualTo("error.http.400");
+        assertThat(problem(response).get("detail")).isEqualTo(
+            "Required request parameter 'param' for method parameter type String is not present"
+        );
+    }
+
+    @Test
+    public void testBindingFailure() throws Exception {
+        HttpResponse<?> response = exchange(client, asUser(HttpRequest.GET(BASE_URL + "/binding-failure?number=abc")));
+
+        assertProblem(response, HttpStatus.BAD_REQUEST, BASE_URL + "/binding-failure");
+        assertThat(problem(response).get("message")).isEqualTo("error.http.400");
+        assertThat(problem(response).get("detail")).isEqualTo("Failed to convert 'number' with value: 'abc'");
     }
 
     @Test
     public void testAccessDenied() throws Exception {
-        HttpResponse<String> response = client.exchange(HttpRequest.GET("/test/access-denied"), Argument.of(String.class), Argument.of(Problem.class)).onErrorReturn(t -> (HttpResponse<String>) ((HttpClientResponseException) t).getResponse()).blockingFirst();
-        Problem problem = response.getBody(Problem.class).get();
+        HttpResponse<?> response = exchange(client, asUser(HttpRequest.GET(BASE_URL + "/access-denied")));
 
-        assertThat(response.status().getCode()).isEqualTo(HttpStatus.UNAUTHORIZED.getCode());
-        assertThat(problem.getParameters().get("message")).isEqualTo("error.http.401");
+        assertProblem(response, HttpStatus.FORBIDDEN, BASE_URL + "/access-denied");
+        assertThat(problem(response).get("message")).isEqualTo("error.http.403");
+        assertThat(problem(response).get("detail")).isEqualTo("Access Denied");
+        assertThat(response.header(HttpHeaders.WWW_AUTHENTICATE)).isNull();
     }
 
     @Test
     public void testUnauthorized() throws Exception {
-        HttpResponse<String> response = client.exchange(HttpRequest.GET("/test/unauthorized"), Argument.of(String.class), Argument.of(Problem.class)).onErrorReturn(t -> (HttpResponse<String>) ((HttpClientResponseException) t).getResponse()).blockingFirst();
-        Problem problem = response.getBody(Problem.class).get();
+        HttpResponse<?> response = exchange(client, HttpRequest.GET(BASE_URL + "/access-denied"));
 
         assertThat(response.status().getCode()).isEqualTo(HttpStatus.UNAUTHORIZED.getCode());
-        assertThat(response.getContentType()).hasValue(ProblemHandler.PROBLEM);
-        assertThat(problem.getParameters().get("message")).isEqualTo("error.http.401");
-        assertThat(problem.getParameters().get("path")).isEqualTo("/test/unauthorized");
+        assertThat(response.getBody(String.class)).isEmpty();
+    }
+
+    @Test
+    public void testBadRequestAlert() throws Exception {
+        HttpResponse<?> response = exchange(client, asUser(HttpRequest.GET(BASE_URL + "/bad-request-alert")));
+
+        assertProblem(response, HttpStatus.BAD_REQUEST, BASE_URL + "/bad-request-alert");
+        assertThat(problem(response).get("message")).isEqualTo("error.testkey");
+        assertThat(problem(response).get("params")).isEqualTo("test");
+        assertThat(problem(response)).doesNotContainKey("detail");
+        assertThat(response.header("X-" + applicationName + "-error")).isEqualTo("error.testkey");
+        assertThat(response.header("X-" + applicationName + "-params")).isEqualTo("test");
+    }
+
+    @Test
+    public void testResponseStatusException() throws Exception {
+        HttpResponse<?> response = exchange(client, asUser(HttpRequest.GET(BASE_URL + "/response-status-exception")));
+
+        assertProblem(response, HttpStatus.CONFLICT, BASE_URL + "/response-status-exception");
+        assertThat(problem(response).get("message")).isEqualTo("error.http.409");
+        assertThat(problem(response).get("detail")).isEqualTo("test response status");
     }
 
     @Test
     public void testMethodNotSupported() throws Exception {
+        HttpResponse<?> response = exchange(client, asUser(HttpRequest.POST(BASE_URL + "/access-denied", "")));
 
-        HttpResponse<String> response = client.exchange(HttpRequest.POST("/test/access-denied", ""), Argument.of(String.class), Argument.of(Problem.class)).onErrorReturn(t -> (HttpResponse<String>) ((HttpClientResponseException) t).getResponse()).blockingFirst();
-        Problem problem = response.getBody(Problem.class).get();
-
-        assertThat(response.status().getCode()).isEqualTo(HttpStatus.METHOD_NOT_ALLOWED.getCode());
-        assertThat(problem.getParameters().get("message")).toString().startsWith("Method [POST] not allowed for URI [/test/access-denied].");
+        assertProblem(response, HttpStatus.METHOD_NOT_ALLOWED, BASE_URL + "/access-denied");
+        assertThat(problem(response).get("message")).isEqualTo("error.http.405");
+        assertThat(problem(response).get("detail")).isEqualTo("Request method 'POST' is not supported");
+        assertThat(response.header(HttpHeaders.ALLOW)).isEqualTo("GET");
     }
 
     @Test
-    public void testExceptionWithResponseStatus() throws Exception {
-        HttpResponse<String> response = client.exchange(HttpRequest.GET("/test/response-status"), Argument.of(String.class), Argument.of(Problem.class)).onErrorReturn(t -> (HttpResponse<String>) ((HttpClientResponseException) t).getResponse()).blockingFirst();
-        Problem problem = response.getBody(Problem.class).get();
+    public void testNotFound() throws Exception {
+        HttpResponse<?> response = exchange(client, asUser(HttpRequest.GET(BASE_URL + "/nothing")));
 
-        assertThat(response.status().getCode()).isEqualTo(HttpStatus.BAD_REQUEST.getCode());
-        assertThat(problem.getParameters().get("message")).isEqualTo("error.http.400");
+        assertProblem(response, HttpStatus.NOT_FOUND, BASE_URL + "/nothing");
+        assertThat(problem(response).get("message")).isEqualTo("error.http.404");
+        assertThat(problem(response).get("detail")).isEqualTo("Not Found");
     }
 
     @Test
     public void testInternalServerError() throws Exception {
-        HttpResponse<String> response = client.exchange(HttpRequest.GET("/test/internal-server-error"), Argument.of(String.class)).onErrorReturn(t -> (HttpResponse<String>) ((HttpClientResponseException) t).getResponse()).blockingFirst();
-        assertThat(response.status().getCode()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR.getCode());
+        HttpResponse<?> response = exchange(client, asUser(HttpRequest.GET(BASE_URL + "/internal-server-error")));
+
+        assertProblem(response, HttpStatus.INTERNAL_SERVER_ERROR, BASE_URL + "/internal-server-error");
+        assertThat(problem(response).get("message")).isEqualTo("error.http.500");
+        assertThat(problem(response).get("detail")).isEqualTo("Unexpected runtime exception");
     }
 
+    /**
+     * What every problem has: the content type, the status with its title, the type and the path of the request.
+     */
+    private static void assertProblem(HttpResponse<?> response, HttpStatus status, String path) {
+        assertThat(response.status().getCode()).isEqualTo(status.getCode());
+        assertThat(response.getContentType()).hasValue(ProblemHandler.PROBLEM);
+        Map<String, Object> problem = problem(response);
+        assertThat(problem.get("status")).isEqualTo(status.getCode());
+        assertThat(problem.get("type")).isNotNull();
+        assertThat(problem.get("title")).isNotNull();
+        assertThat(problem.get("path")).isEqualTo(path);
+        assertThat(problem.get("instance")).isEqualTo(path);
+    }
 }

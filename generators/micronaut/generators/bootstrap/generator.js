@@ -181,14 +181,22 @@ export default class extends BaseApplicationGenerator {
     return this.asPreparingEachEntityFieldTaskGroup({
       blobValidators({ field }) {
         const rules = field.fieldValidateRules ?? [];
-        if (field.fieldType !== 'byte[]' || field.blobContentTypeText || field.fieldTypeBlobContent === 'text') return;
-        // The rules of the bytes of a blob are the size of its bytes, which generator-jhipster does not write.
-        const size = [
-          rules.includes('minbytes') ? `min = ${field.fieldValidateRulesMinbytes}` : undefined,
-          rules.includes('maxbytes') ? `max = ${field.fieldValidateRulesMaxbytes}` : undefined,
-        ].filter(Boolean);
+        const textBlob = field.blobContentTypeText || field.fieldTypeBlobContent === 'text';
+        if (field.fieldType !== 'byte[]' && !field.fieldTypeBytes && !textBlob) return;
+        // generator-jhipster writes no rule for a blob: a required one is not null, and the rules of the bytes of a
+        // blob of a file are the size of its bytes.
+        const validators = rules.includes('required') ? ['@NotNull'] : [];
+        const size = textBlob
+          ? []
+          : [
+              rules.includes('minbytes') ? `min = ${field.fieldValidateRulesMinbytes}` : undefined,
+              rules.includes('maxbytes') ? `max = ${field.fieldValidateRulesMaxbytes}` : undefined,
+            ].filter(Boolean);
         if (size.length > 0) {
-          field.javaFieldValidatorsPartial = `@Size(${size.join(', ')})\n`;
+          validators.push(`@Size(${size.join(', ')})`);
+        }
+        if (validators.length > 0) {
+          field.javaFieldValidatorsPartial = `${validators.join('\n    ')}\n`;
         }
       },
     });

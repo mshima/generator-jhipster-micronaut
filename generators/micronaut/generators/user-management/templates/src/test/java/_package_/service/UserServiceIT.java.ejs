@@ -1,19 +1,17 @@
-package <%=packageName%>.service;
+package <%= packageName %>.service;
 <%_ if (cacheProvider === 'redis') { _%>
 import <%= packageName %>.RedisTestContainerExtension;
 <%_ } _%>
-import <%=packageName%>.config.Constants;
-import <%=packageName%>.domain.Authority;
-import <%=packageName%>.domain.User;
-import <%=packageName%>.repository.AuthorityRepository;
-import <%=packageName%>.repository.UserRepository;
-import <%=packageName%>.security.AuthoritiesConstants;
-import <%=packageName%>.service.dto.<%= user.adminUserDto %>;
-import <%=packageName%>.service.util.RandomUtil;
+import <%= packageName %>.config.Constants;
+import <%= packageName %>.domain.Authority;
+import <%= packageName %>.domain.User;
+import <%= packageName %>.repository.AuthorityRepository;
+import <%= packageName %>.repository.UserRepository;
+import <%= packageName %>.security.AuthoritiesConstants;
+import <%= packageName %>.service.dto.<%= user.adminUserDto %>;
+import <%= packageName %>.service.util.RandomUtil;
 <%_ if (authenticationType !== 'oauth2') { _%>
-import <%=packageName%>.web.rest.errors.EmailAlreadyUsedException;
-import <%=packageName%>.web.rest.errors.LoginAlreadyUsedException;
-import <%=packageName%>.web.rest.vm.ManagedUserVM;
+import <%= packageName %>.web.rest.vm.ManagedUserVM;
 <%_ } _%>
 import io.micronaut.context.annotation.Property;
 import io.micronaut.data.model.Page;
@@ -46,10 +44,10 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 @Property(name = "micronaut.security.enabled", value = "false")
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 public class UserServiceIT {
-    <%_ if (authenticationTypeOauth2) { _%>
+<%_ if (authenticationTypeOauth2) { _%>
 
     private static final String DEFAULT_ID = "id1";
-    <%_ } _%>
+<%_ } _%>
 
     private static final String DEFAULT_LOGIN = "johndoe";
 
@@ -78,11 +76,11 @@ public class UserServiceIT {
     public void init() {
         user = new User();
         user.setLogin(DEFAULT_LOGIN);
-        <%_ if (authenticationType !== 'oauth2') { _%>
+<%_ if (authenticationType !== 'oauth2') { _%>
         user.setPassword(RandomStringUtils.random(60));
-        <%_ } else { _%>
+<%_ } else { _%>
         user.setId(DEFAULT_ID);
-        <%_ } _%>
+<%_ } _%>
         user.setActivated(true);
         user.setEmail(DEFAULT_EMAIL);
         user.setFirstName(DEFAULT_FIRSTNAME);
@@ -90,15 +88,15 @@ public class UserServiceIT {
         user.setImageUrl(DEFAULT_IMAGEURL);
         user.setLangKey(DEFAULT_LANGKEY);
         List<Authority> authorities = authorityRepository.findAll();
-            if(authorities.isEmpty()) {
-                // Set up expected authorities, ADMIN and USER
-                Authority admin = new Authority();
-                admin.setName(AuthoritiesConstants.ADMIN);
-                authorityRepository.save(admin);
-                Authority user = new Authority();
-                user.setName(AuthoritiesConstants.USER);
-                authorityRepository.save(user);
-            }
+        if (authorities.isEmpty()) {
+            // Set up expected authorities, ADMIN and USER
+            Authority admin = new Authority();
+            admin.setName(AuthoritiesConstants.ADMIN);
+            authorityRepository.save(admin);
+            Authority user = new Authority();
+            user.setName(AuthoritiesConstants.USER);
+            authorityRepository.save(user);
+        }
     }
 
     @AfterEach
@@ -182,9 +180,12 @@ public class UserServiceIT {
         }
         final Pageable pageable = Pageable.from(0, (int) userRepository.count());
         final Page<<%= user.adminUserDto %>> allManagedUsers = userService.getAllManagedUsers(pageable);
-        assertThat(allManagedUsers.getContent().stream()
-            .noneMatch(user -> Constants.ANONYMOUS_USER.equals(user.getLogin())))
-            .isTrue();
+        assertThat(
+            allManagedUsers
+                .getContent()
+                .stream()
+                .noneMatch(user -> Constants.ANONYMOUS_USER.equals(user.getLogin()))
+        ).isTrue();
     }
 <%_ if (authenticationType !== 'oauth2') { _%>
     @Test
@@ -240,13 +241,13 @@ public class UserServiceIT {
         userRepository.update(testUser.get());
 
         // Second (already activated) user
-        Assertions.assertThrows(LoginAlreadyUsedException.class, () -> {
+        Assertions.assertThrows(UsernameAlreadyUsedException.class, () -> {
             userService.registerUser(secondUser, secondUser.getPassword());
         });
     }
 
     @Test
-    public void testRegisterDuplicateEmail()  {
+    public void testRegisterDuplicateEmail() {
         // First user
         ManagedUserVM firstUser = new ManagedUserVM();
         firstUser.setLogin("test-register-duplicate-email");
@@ -313,7 +314,7 @@ public class UserServiceIT {
     }
 
     @Test
-    public void testRegisterAdminIsIgnored()  {
+    public void testRegisterAdminIsIgnored() {
         ManagedUserVM validUser = new ManagedUserVM();
         validUser.setLogin("badguy");
         validUser.setPassword("password");
@@ -329,7 +330,8 @@ public class UserServiceIT {
 
         Optional<User> userDup = userRepository.findOneByLogin("badguy");
         assertThat(userDup.isPresent()).isTrue();
-        assertThat(userDup.get().getAuthorities()).hasSize(1)
+        assertThat(userDup.get().getAuthorities())
+            .hasSize(1)
             .containsExactly(authorityRepository.findById(AuthoritiesConstants.USER).get());
     }
 
@@ -352,7 +354,7 @@ public class UserServiceIT {
     }
 
     @Test
-    public void testActivateAccountWithWrongKey()  {
+    public void testActivateAccountWithWrongKey() {
         Optional<User> user = userService.activateRegistration("wrongActivationKey");
 
         assertFalse(user.isPresent());

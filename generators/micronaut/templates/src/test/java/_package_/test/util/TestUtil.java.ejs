@@ -1,6 +1,11 @@
-package <%=packageName%>.test.util;
+package <%= packageName %>.test.util;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import io.micronaut.core.type.Argument;
+import io.micronaut.http.HttpRequest;
+import io.micronaut.http.HttpResponse;
+import io.micronaut.http.client.exceptions.HttpClientResponseException;
+import io.micronaut.rxjava3.http.client.Rx3HttpClient;
 <%_ if (databaseTypeSql) { _%>
 import io.micronaut.transaction.TransactionOperations;
 <%_ } _%>
@@ -18,6 +23,7 @@ import jakarta.persistence.criteria.CriteriaQuery;
 import jakarta.persistence.criteria.Root;
 <%_ } _%>
 import java.io.IOException;
+import java.util.Map;
 <%_ if (databaseTypeSql) { _%>
 import org.hibernate.Session;
 <%_ } _%>
@@ -25,13 +31,16 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/**
+    /**
  * Utility class for testing REST controllers.
  */
 public final class TestUtil {
 
     private static final ObjectMapper mapper = createObjectMapper();
     private static final Logger log = LoggerFactory.getLogger(TestUtil.class);
+
+    /** The body of an error response: a problem JSON, read as a map. */
+    public static final Argument<Map<String, Object>> PROBLEM = Argument.mapOf(String.class, Object.class);
 
     private static ObjectMapper createObjectMapper() {
         return JsonMapper.builder()
@@ -84,7 +93,7 @@ public final class TestUtil {
     }
 
 <%_ if (databaseTypeSql) { _%>
-/**
+    /**
      * Makes a an executes a query to the EntityManager finding all stored objects.
      * @param <T> The type of objects to be searched
      * @param transactionManager The instance of the TransactionOperations
@@ -124,6 +133,39 @@ public final class TestUtil {
         } catch (Exception e) {
             log.warn("Failed to remove instances", e);
         }
+    }
+
+    /**
+     * Sends a request and answers its response whatever its status, with a body of the given type; the body of an
+     * error response is read with {@link #problem}.
+     */
+    @SuppressWarnings("unchecked")
+    public static <T> HttpResponse<T> exchange(Rx3HttpClient client, HttpRequest<?> request, Argument<T> bodyType) {
+        return client
+            .exchange(request, bodyType, PROBLEM)
+            .onErrorReturn(t -> (HttpResponse<T>) ((HttpClientResponseException) t).getResponse())
+            .blockingFirst();
+    }
+
+    /**
+     * Sends a request and answers its response whatever its status, with a body of the given type.
+     */
+    public static <T> HttpResponse<T> exchange(Rx3HttpClient client, HttpRequest<?> request, Class<T> bodyType) {
+        return exchange(client, request, Argument.of(bodyType));
+    }
+
+    /**
+     * Sends a request and answers its response whatever its status, without reading a body other than a problem.
+     */
+    public static HttpResponse<?> exchange(Rx3HttpClient client, HttpRequest<?> request) {
+        return exchange(client, request, PROBLEM);
+    }
+
+    /**
+     * The problem of an error response.
+     */
+    public static Map<String, Object> problem(HttpResponse<?> response) {
+        return response.getBody(PROBLEM).orElseThrow(() -> new AssertionError("The response has no problem: " + response.status()));
     }
 
 <%_ } _%>

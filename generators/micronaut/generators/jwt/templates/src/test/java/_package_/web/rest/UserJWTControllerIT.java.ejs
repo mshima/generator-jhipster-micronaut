@@ -1,0 +1,178 @@
+package <%= packageName %>.web.rest;
+
+import static <%= packageName %>.test.util.TestUtil.exchange;
+import static <%= packageName %>.test.util.TestUtil.problem;
+import static org.assertj.core.api.Assertions.assertThat;
+
+<%_ if (cacheProvider === 'redis') { _%>
+import <%= packageName %>.RedisTestContainerExtension;
+import org.junit.jupiter.api.extension.ExtendWith;
+<%_ } _%>
+import <%= packageName %>.<%= mainClass %>;
+import <%= packageName %>.domain.User;
+import <%= packageName %>.repository.UserRepository;
+import <%= packageName %>.security.PasswordEncoder;
+import <%= packageName %>.web.rest.errors.ErrorConstants;
+import <%= packageName %>.web.rest.vm.LoginVM;
+import io.micronaut.core.type.Argument;
+import io.micronaut.http.HttpHeaders;
+import io.micronaut.http.HttpRequest;
+import io.micronaut.http.HttpResponse;
+import io.micronaut.http.HttpStatus;
+import io.micronaut.http.client.annotation.Client;
+import io.micronaut.rxjava3.http.client.Rx3HttpClient;
+import io.micronaut.test.extensions.junit5.annotation.MicronautTest;
+import jakarta.inject.Inject;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+/**
+ * Integration tests for the {@link UserJWTController} REST controller.
+ */
+<%_ if (cacheProvider === 'redis') { _%>
+@ExtendWith(RedisTestContainerExtension.class)
+<%_ } _%>
+@MicronautTest(application = <%= mainClass %>.class, transactional = false)
+public class UserJWTControllerIT {
+
+    private static final Argument<Map<String, String>> TOKEN = Argument.mapOf(String.class, String.class);
+
+    @Inject
+    PasswordEncoder passwordEncoder;
+
+    @Inject
+    UserRepository userRepository;
+
+    @Inject
+    @Client("/")
+    Rx3HttpClient client;
+
+    private User user;
+
+    @BeforeEach
+    public void initTest() {
+        user = new User();
+        user.setLogin("user-jwt-controller");
+        user.setEmail("user-jwt-controller@example.com");
+        user.setActivated(true);
+        user.setPassword(passwordEncoder.encode("test"));
+        user = userRepository.saveAndFlush(user);
+    }
+
+    @AfterEach
+    public void cleanUpTest() {
+        userRepository.deleteById(user.getId());
+    }
+
+    @Test
+    public void testAuthorize() throws Exception {
+        LoginVM login = new LoginVM();
+        login.setUsername("user-jwt-controller");
+        login.setPassword("test");
+
+        HttpResponse<Map<String, String>> response = exchange(client, HttpRequest.POST("/api/authenticate", login), TOKEN);
+
+        assertThat(response.status().getCode()).isEqualTo(HttpStatus.OK.getCode());
+        assertThat(response.body().get("id_token")).isNotEmpty();
+        assertThat(response.header(HttpHeaders.AUTHORIZATION)).isEqualTo("Bearer " + response.body().get("id_token"));
+    }
+
+    @Test
+    public void testAuthorizeWithRememberMe() throws Exception {
+        LoginVM login = new LoginVM();
+        login.setUsername("user-jwt-controller");
+        login.setPassword("test");
+        login.setRememberMe(true);
+
+        HttpResponse<Map<String, String>> response = exchange(client, HttpRequest.POST("/api/authenticate", login), TOKEN);
+
+        assertThat(response.status().getCode()).isEqualTo(HttpStatus.OK.getCode());
+        assertThat(response.body().get("id_token")).isNotEmpty();
+        assertThat(response.header(HttpHeaders.AUTHORIZATION)).isEqualTo("Bearer " + response.body().get("id_token"));
+    }
+
+    @Test
+    public void testAuthorizeByEmail() throws Exception {
+        LoginVM login = new LoginVM();
+        login.setUsername("User-JWT-Controller@example.com");
+        login.setPassword("test");
+
+        HttpResponse<Map<String, String>> response = exchange(client, HttpRequest.POST("/api/authenticate", login), TOKEN);
+
+        assertThat(response.status().getCode()).isEqualTo(HttpStatus.OK.getCode());
+        assertThat(response.body().get("id_token")).isNotEmpty();
+    }
+
+    @Test
+    public void testAuthorizeFails() throws Exception {
+        LoginVM login = new LoginVM();
+        login.setUsername("wrong-user");
+        login.setPassword("wrong password");
+
+        HttpResponse<Map<String, String>> response = exchange(client, HttpRequest.POST("/api/authenticate", login), TOKEN);
+
+        assertThat(response.status().getCode()).isEqualTo(HttpStatus.UNAUTHORIZED.getCode());
+        assertThat(response.header(HttpHeaders.AUTHORIZATION)).isNull();
+        assertThat(problem(response)).doesNotContainKey("id_token");
+        assertThat(problem(response).get("message")).isEqualTo("error.http.401");
+        assertThat(problem(response).get("detail")).isEqualTo("Invalid credentials");
+    }
+
+    @Test
+    public void testAuthorizeFailsForNotActivatedUser() throws Exception {
+        User notActivated = new User();
+        notActivated.setLogin("user-jwt-controller-not-activated");
+        notActivated.setEmail("user-jwt-controller-not-activated@example.com");
+        notActivated.setActivated(false);
+        notActivated.setPassword(passwordEncoder.encode("test"));
+        notActivated = userRepository.saveAndFlush(notActivated);
+        LoginVM login = new LoginVM();
+        login.setUsername("user-jwt-controller-not-activated");
+        login.setPassword("test");
+
+        HttpResponse<Map<String, String>> response = exchange(client, HttpRequest.POST("/api/authenticate", login), TOKEN);
+
+        userRepository.deleteById(notActivated.getId());
+        assertThat(response.status().getCode()).isEqualTo(HttpStatus.UNAUTHORIZED.getCode());
+        assertThat(problem(response).get("detail")).isEqualTo("Invalid credentials");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    public void testAuthorizeWithoutCredentials() throws Exception {
+        HttpResponse<Map<String, String>> response = exchange(client, HttpRequest.POST("/api/authenticate", new LoginVM()), TOKEN);
+
+        assertThat(response.status().getCode()).isEqualTo(HttpStatus.BAD_REQUEST.getCode());
+        assertThat(problem(response).get("message")).isEqualTo(ErrorConstants.ERR_VALIDATION);
+        List<Map<String, String>> fieldErrors = (List<Map<String, String>>) problem(response).get("fieldErrors");
+        assertThat(fieldErrors)
+            .extracting(error -> error.get("field"))
+            .containsExactlyInAnyOrder("username", "password");
+        assertThat(fieldErrors)
+            .extracting(error -> error.get("objectName"))
+            .containsOnly("loginVM");
+    }
+
+    @Test
+    public void testIsAuthenticated() throws Exception {
+        LoginVM login = new LoginVM();
+        login.setUsername("user-jwt-controller");
+        login.setPassword("test");
+        String jwt = exchange(client, HttpRequest.POST("/api/authenticate", login), TOKEN).body().get("id_token");
+
+        HttpResponse<?> response = exchange(client, HttpRequest.GET("/api/authenticate").bearerAuth(jwt));
+
+        assertThat(response.status().getCode()).isEqualTo(HttpStatus.NO_CONTENT.getCode());
+    }
+
+    @Test
+    public void testIsNotAuthenticated() throws Exception {
+        HttpResponse<?> response = exchange(client, HttpRequest.GET("/api/authenticate"));
+
+        assertThat(response.status().getCode()).isEqualTo(HttpStatus.UNAUTHORIZED.getCode());
+        assertThat(response.getBody(String.class)).isEmpty();
+    }
+}

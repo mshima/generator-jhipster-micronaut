@@ -1,0 +1,198 @@
+package <%= packageName %>.web.rest;
+
+import static <%= packageName %>.security.TestAuthenticationFetcher.asAdmin;
+import static <%= packageName %>.security.TestAuthenticationFetcher.asUser;
+import static <%= packageName %>.test.util.TestUtil.exchange;
+import static <%= packageName %>.test.util.TestUtil.problem;
+import static org.assertj.core.api.Assertions.assertThat;
+
+<%_ if (cacheProvider === 'redis') { _%>
+import <%= packageName %>.RedisTestContainerExtension;
+import org.junit.jupiter.api.extension.ExtendWith;
+<%_ } _%>
+import <%= packageName %>.domain.Authority;
+import <%= packageName %>.repository.AuthorityRepository;
+import <%= packageName %>.web.rest.errors.ErrorConstants;
+import io.micronaut.context.annotation.Value;
+import io.micronaut.core.type.Argument;
+import io.micronaut.http.HttpHeaders;
+import io.micronaut.http.HttpRequest;
+import io.micronaut.http.HttpResponse;
+import io.micronaut.http.HttpStatus;
+import io.micronaut.http.client.annotation.Client;
+import io.micronaut.rxjava3.http.client.Rx3HttpClient;
+import io.micronaut.test.extensions.junit5.annotation.MicronautTest;
+import jakarta.inject.Inject;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+/**
+ * Integration tests for the {@link AuthorityResource} REST controller.
+ */
+<%_ if (cacheProvider === 'redis') { _%>
+@ExtendWith(RedisTestContainerExtension.class)
+<%_ } _%>
+@MicronautTest(transactional = false)
+public class AuthorityResourceIT {
+
+    private static final String ENTITY_API_URL = "/api/authorities";
+
+    private static final String DEFAULT_NAME = "ROLE_TEST";
+
+    @Inject
+    AuthorityRepository authorityRepository;
+
+    @Inject
+    @Client("/")
+    Rx3HttpClient client;
+
+    @Value("${jhipster.clientApp.name}")
+    String applicationName;
+
+    private Authority authority;
+
+    @BeforeEach
+    public void initTest() {
+        authority = new Authority();
+        authority.setName(DEFAULT_NAME);
+    }
+
+    @AfterEach
+    public void cleanUpTest() {
+        authorityRepository.findById(DEFAULT_NAME).ifPresent(authorityRepository::delete);
+    }
+
+    @Test
+    public void createAuthority() throws Exception {
+        long databaseSizeBeforeCreate = authorityRepository.count();
+
+        HttpResponse<Authority> response = exchange(client, asAdmin(HttpRequest.POST(ENTITY_API_URL, authority)), Authority.class);
+
+        assertThat(response.status().getCode()).isEqualTo(HttpStatus.CREATED.getCode());
+        assertThat(response.body().getName()).isEqualTo(DEFAULT_NAME);
+        assertThat(response.header(HttpHeaders.LOCATION)).isEqualTo(ENTITY_API_URL + "/" + DEFAULT_NAME);
+        assertThat(response.header("X-" + applicationName + "-alert")).isEqualTo(applicationName + ".adminAuthority.created");
+        assertThat(response.header("X-" + applicationName + "-params")).isEqualTo(DEFAULT_NAME);
+        assertThat(authorityRepository.count()).isEqualTo(databaseSizeBeforeCreate + 1);
+        assertThat(authorityRepository.findById(DEFAULT_NAME)).isPresent();
+    }
+
+    @Test
+    public void createAuthorityWithExistingId() throws Exception {
+        authorityRepository.save(authority);
+        long databaseSizeBeforeCreate = authorityRepository.count();
+
+        HttpResponse<?> response = exchange(client, asAdmin(HttpRequest.POST(ENTITY_API_URL, authority)));
+
+        assertThat(response.status().getCode()).isEqualTo(HttpStatus.BAD_REQUEST.getCode());
+        assertThat(problem(response).get("message")).isEqualTo("error.idexists");
+        assertThat(problem(response).get("params")).isEqualTo("adminAuthority");
+        assertThat(response.header("X-" + applicationName + "-error")).isEqualTo("error.idexists");
+        assertThat(authorityRepository.count()).isEqualTo(databaseSizeBeforeCreate);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    public void checkNameIsRequired() throws Exception {
+        long databaseSizeBeforeTest = authorityRepository.count();
+
+        HttpResponse<?> response = exchange(client, asAdmin(HttpRequest.POST(ENTITY_API_URL, new Authority())));
+
+        assertThat(response.status().getCode()).isEqualTo(HttpStatus.BAD_REQUEST.getCode());
+        assertThat(problem(response).get("message")).isEqualTo(ErrorConstants.ERR_VALIDATION);
+        List<Map<String, String>> fieldErrors = (List<Map<String, String>>) problem(response).get("fieldErrors");
+        assertThat(fieldErrors)
+            .extracting(error -> error.get("field"))
+            .containsExactly("name");
+        assertThat(authorityRepository.count()).isEqualTo(databaseSizeBeforeTest);
+    }
+
+    @Test
+    public void getAllAuthorities() throws Exception {
+        authorityRepository.save(authority);
+
+        HttpResponse<List<Authority>> response = exchange(
+            client,
+            asAdmin(HttpRequest.GET(ENTITY_API_URL)),
+            Argument.listOf(Authority.class)
+        );
+
+        assertThat(response.status().getCode()).isEqualTo(HttpStatus.OK.getCode());
+        assertThat(response.body()).extracting(Authority::getName).contains(DEFAULT_NAME);
+    }
+
+    @Test
+    public void getAuthority() throws Exception {
+        authorityRepository.save(authority);
+
+        HttpResponse<Authority> response = exchange(client, asAdmin(HttpRequest.GET(ENTITY_API_URL + "/" + DEFAULT_NAME)), Authority.class);
+
+        assertThat(response.status().getCode()).isEqualTo(HttpStatus.OK.getCode());
+        assertThat(response.body().getName()).isEqualTo(DEFAULT_NAME);
+    }
+
+    @Test
+    public void getNonExistingAuthority() throws Exception {
+        HttpResponse<?> response = exchange(client, asAdmin(HttpRequest.GET(ENTITY_API_URL + "/ROLE_NOTHING")));
+
+        assertThat(response.status().getCode()).isEqualTo(HttpStatus.NOT_FOUND.getCode());
+        assertThat(problem(response).get("message")).isEqualTo("error.http.404");
+        assertThat(problem(response).get("detail")).isEqualTo("Not Found");
+    }
+
+    @Test
+    public void deleteAuthority() throws Exception {
+        authorityRepository.save(authority);
+        long databaseSizeBeforeDelete = authorityRepository.count();
+
+        HttpResponse<?> response = exchange(client, asAdmin(HttpRequest.DELETE(ENTITY_API_URL + "/" + DEFAULT_NAME)));
+
+        assertThat(response.status().getCode()).isEqualTo(HttpStatus.NO_CONTENT.getCode());
+        assertThat(response.header("X-" + applicationName + "-alert")).isEqualTo(applicationName + ".adminAuthority.deleted");
+        assertThat(response.header("X-" + applicationName + "-params")).isEqualTo(DEFAULT_NAME);
+        assertThat(authorityRepository.count()).isEqualTo(databaseSizeBeforeDelete - 1);
+    }
+
+    @Test
+    public void deleteNonExistingAuthority() throws Exception {
+        HttpResponse<?> response = exchange(client, asAdmin(HttpRequest.DELETE(ENTITY_API_URL + "/ROLE_NOTHING")));
+
+        assertThat(response.status().getCode()).isEqualTo(HttpStatus.NO_CONTENT.getCode());
+        assertThat(response.header("X-" + applicationName + "-alert")).isEqualTo(applicationName + ".adminAuthority.deleted");
+    }
+
+    @Test
+    public void updateAuthorityIsNotAllowed() throws Exception {
+        authorityRepository.save(authority);
+
+        HttpResponse<?> response = exchange(client, asAdmin(HttpRequest.PUT(ENTITY_API_URL + "/" + DEFAULT_NAME, authority)));
+
+        assertThat(response.status().getCode()).isEqualTo(HttpStatus.METHOD_NOT_ALLOWED.getCode());
+        assertThat(problem(response).get("message")).isEqualTo("error.http.405");
+        assertThat(String.join(",", response.getHeaders().getAll(HttpHeaders.ALLOW)).split(", ?")).containsExactlyInAnyOrder(
+            "DELETE",
+            "GET"
+        );
+    }
+
+    @Test
+    public void userIsForbidden() throws Exception {
+        HttpResponse<?> response = exchange(client, asUser(HttpRequest.GET(ENTITY_API_URL)));
+
+        assertThat(response.status().getCode()).isEqualTo(HttpStatus.FORBIDDEN.getCode());
+        assertThat(problem(response).get("message")).isEqualTo("error.http.403");
+        assertThat(problem(response).get("detail")).isEqualTo("Access Denied");
+        assertThat(response.header(HttpHeaders.WWW_AUTHENTICATE)).isNull();
+    }
+
+    @Test
+    public void anonymousIsUnauthorized() throws Exception {
+        HttpResponse<?> response = exchange(client, HttpRequest.GET(ENTITY_API_URL));
+
+        assertThat(response.status().getCode()).isEqualTo(HttpStatus.UNAUTHORIZED.getCode());
+        assertThat(response.getBody(String.class)).isEmpty();
+    }
+}

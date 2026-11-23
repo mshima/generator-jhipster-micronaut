@@ -8,5 +8,11 @@ exports[`SubGenerator micronaut:jwt of micronaut JHipster blueprint > run > shou
   "src/main/java/com/mycompany/myapp/web/rest/UserJWTController.java": {
     "stateCleared": "modified",
   },
+  "src/test/java/com/mycompany/myapp/security/jwt/JWTFilterTest.java": {
+    "stateCleared": "modified",
+  },
+  "src/test/java/com/mycompany/myapp/web/rest/UserJWTControllerIT.java": {
+    "stateCleared": "modified",
+  },
 }
 `;

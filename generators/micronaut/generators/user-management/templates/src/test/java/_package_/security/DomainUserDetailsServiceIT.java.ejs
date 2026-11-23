@@ -1,11 +1,11 @@
-package <%=packageName%>.security;
+package <%= packageName %>.security;
 <%_ if (cacheProvider === 'redis') { _%>
 import <%= packageName %>.RedisTestContainerExtension;
 <%_ } _%>
-import <%=packageName%>.<%= mainClass %>;
-import <%=packageName%>.domain.User;
-import <%=packageName%>.repository.UserRepository;
-import <%=packageName%>.security.PasswordEncoder;
+import <%= packageName %>.<%= mainClass %>;
+import <%= packageName %>.domain.User;
+import <%= packageName %>.repository.UserRepository;
+import <%= packageName %>.security.PasswordEncoder;
 
 import io.micronaut.security.authentication.Authentication;
 import io.micronaut.security.authentication.AuthenticationRequest;
@@ -135,7 +135,7 @@ public class DomainUserDetailsServiceIT {
     }
 
     @Test
-    public void assertThatUserCanNotBeFoundByEmailIgnoreCase() {
+    public void assertThatUserCanBeFoundByEmailIgnoreCase() {
         AuthenticationResponse response = authenticationProvider.authenticate(null, new AuthenticationRequest() {
             @Override
             public Object getIdentity() {
@@ -148,7 +148,8 @@ public class DomainUserDetailsServiceIT {
             }
         });
         assertThat(response).isNotNull();
-        assertThat(response.isAuthenticated()).isFalse();
+        Authentication authentication = response.getAuthentication().get();
+        assertThat(authentication.getName()).isEqualTo(USER_TWO_LOGIN);
     }
 
     @Test

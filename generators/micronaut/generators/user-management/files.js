@@ -117,10 +117,6 @@ export const userManagementFiles = {
   ],
   securityTest: [
     javaTestPackageTemplatesBlock({
-      condition: generator => !generator.skipUserManagement,
-      templates: ['security/jwt/JWTFilterTest.java'],
-    }),
-    javaTestPackageTemplatesBlock({
       condition: generator => !shouldSkipUserManagement(generator) && generator.authenticationType !== 'oauth2',
       templates: ['security/DomainUserDetailsServiceIT.java'],
     }),
@@ -141,8 +137,13 @@ export const userManagementFiles = {
       templates: ['web/rest/AccountResourceIT.java', 'web/rest/UserResourceIT.java'],
     }),
     javaTestPackageTemplatesBlock({
-      condition: generator => !generator.skipUserManagement && generator.authenticationType !== 'oauth2',
-      templates: ['web/rest/UserJWTControllerIT.java'],
+      condition: generator => generator.generateBuiltInUserEntity,
+      templates: ['web/rest/AuthorityResourceIT.java'],
+    }),
+    javaTestPackageTemplatesBlock({
+      // It creates its users as the test of the user management does.
+      condition: generator => generator.generateBuiltInUserEntity && !generator.skipUserManagement,
+      templates: ['web/rest/PublicUserResourceIT.java'],
     }),
   ],
 };

@@ -1,32 +1,34 @@
-<%_
-const usesCache = cacheProvider !== 'no';
-_%>
-package <%=packageName%>.web.rest;
+<%_ const usesCache = cacheProvider !== 'no'; _%>
+package <%= packageName %>.web.rest;
 
 <%_ if (cacheProvider === 'redis') { _%>
 import <%= packageName %>.RedisTestContainerExtension;
 <%_ } _%>
-import <%=packageName%>.domain.Authority;
-import <%=packageName%>.domain.User;
-import <%=packageName%>.repository.AuthorityRepository;
-import <%=packageName%>.repository.UserRepository;
-import <%=packageName%>.security.AuthoritiesConstants;
+import <%= packageName %>.domain.Authority;
+import <%= packageName %>.domain.User;
+import <%= packageName %>.repository.AuthorityRepository;
+import <%= packageName %>.repository.UserRepository;
+import <%= packageName %>.security.AuthoritiesConstants;
 <%_ if (authenticationType !== 'oauth2') { _%>
-import <%=packageName%>.service.MailService;
+import <%= packageName %>.service.MailService;
 <%_ } _%>
-import <%=packageName%>.service.dto.<%= user.adminUserDto %>;
-import <%=packageName%>.service.dto.<%= user.dtoClass %>;
-import <%=packageName%>.service.mapper.UserMapper;
-import <%=packageName%>.test.util.TestUtil;
-import <%=packageName%>.web.rest.vm.ManagedUserVM;
+import <%= packageName %>.service.dto.<%= user.adminUserDto %>;
+import <%= packageName %>.service.dto.<%= user.dtoClass %>;
+import <%= packageName %>.service.mapper.UserMapper;
+import <%= packageName %>.test.util.TestUtil;
+import <%= packageName %>.web.rest.errors.ErrorConstants;
+import <%= packageName %>.web.rest.vm.ManagedUserVM;
 <%_ if (usesCache) { _%>
 import io.micronaut.cache.CacheManager;
 <%_ } _%>
 import io.micronaut.context.annotation.Property;
+import io.micronaut.context.annotation.Value;
 import io.micronaut.core.type.Argument;
+import io.micronaut.http.HttpHeaders;
 import io.micronaut.http.HttpRequest;
 import io.micronaut.http.HttpResponse;
 import io.micronaut.http.HttpStatus;
+import io.micronaut.runtime.server.EmbeddedServer;
 import io.micronaut.rxjava3.http.client.Rx3HttpClient;
 import io.micronaut.http.client.annotation.Client;
 import io.micronaut.http.client.exceptions.HttpClientResponseException;
@@ -52,6 +54,8 @@ import org.hibernate.Session;
 import java.time.Instant;
 import java.util.*;
 
+import static <%= packageName %>.test.util.TestUtil.exchange;
+import static <%= packageName %>.test.util.TestUtil.problem;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
@@ -70,7 +74,7 @@ public class UserResourceIT {
 
 <%_ if (authenticationType !== 'oauth2') { _%>
     private static final Long DEFAULT_ID = 1L;
-    <%_ } else { _%>
+<%_ } else { _%>
     private static final String DEFAULT_ID = "id1";
 <%_ } _%>
 
@@ -97,36 +101,43 @@ public class UserResourceIT {
 
     @Inject
     AuthorityRepository authorityRepository;
-    <%_ if (databaseTypeSql) { _%>
+<%_ if (databaseTypeSql) { _%>
 
     @Inject
     private EntityManager em;
 
     @Inject
     TransactionOperations<Session> transactionManager;
-    <%_ } _%>
+<%_ } _%>
 
     @Inject
     private UserMapper userMapper;
-    <%_ if (usesCache) { _%>
+<%_ if (usesCache) { _%>
 
     @Inject
     private CacheManager cacheManager;
-    <%_ } _%>
+<%_ } _%>
 
-    @Inject @Client("/")
+    @Inject
+    @Client("/")
     Rx3HttpClient client;
+
+    @Inject
+    EmbeddedServer server;
+
+    @Value("${jhipster.clientApp.name}")
+    String applicationName;
 
     private User user;
 
     public static User createEntity(<% if (databaseTypeSql) { %>TransactionOperations<Session> transactionManager, EntityManager em<% } %>) {
         User user = new User();
         user.setLogin(DEFAULT_LOGIN + RandomStringUtils.randomAlphabetic(5));
-        <%_ if (authenticationType !== 'oauth2') { _%>
+<%_ if (authenticationType !== 'oauth2') { _%>
         user.setPassword(RandomStringUtils.random(60));
-        <%_ } else { _%>
+<%_ } else { _%>
         user.setId(DEFAULT_ID);
-        <%_ } _%>
+<%_ } _%>
         user.setActivated(true);
         user.setEmail(RandomStringUtils.randomAlphabetic(5) + DEFAULT_EMAIL);
         user.setFirstName(DEFAULT_FIRSTNAME);
@@ -135,18 +146,18 @@ public class UserResourceIT {
         user.setLangKey(DEFAULT_LANGKEY);
         return user;
     }
-    <%_ if (databaseTypeSql && !reactive) { _%>
+<%_ if (databaseTypeSql && !reactive) { _%>
 
     /**
-        * Delete all User entities.
-        *
-        * This is a static method, as tests for other entities might also need it,
-        * if they test an entity which requires the current entity.
-        */
+     * Delete all User entities.
+     *
+     * This is a static method, as tests for other entities might also need it,
+     * if they test an entity which requires the current entity.
+     */
     public static void deleteAll(TransactionOperations<Session> transactionManager, EntityManager em) {
         TestUtil.removeAll(transactionManager, em, User.class);
     }
-    <%_ } _%>
+<%_ } _%>
 
     @BeforeAll
     public void initTest() {
@@ -155,28 +166,28 @@ public class UserResourceIT {
         user.setEmail(DEFAULT_EMAIL);
         userRepository.saveAndFlush(user);
         List<Authority> authorities = authorityRepository.findAll();
-            if(authorities.isEmpty()) {
-                // Set up expected authorities, ADMIN and USER
-                Authority admin = new Authority();
-                admin.setName(AuthoritiesConstants.ADMIN);
-                authorityRepository.save(admin);
-                Authority user = new Authority();
-                user.setName(AuthoritiesConstants.USER);
-                authorityRepository.save(user);
-            }
+        if (authorities.isEmpty()) {
+            // Set up expected authorities, ADMIN and USER
+            Authority admin = new Authority();
+            admin.setName(AuthoritiesConstants.ADMIN);
+            authorityRepository.save(admin);
+            Authority user = new Authority();
+            user.setName(AuthoritiesConstants.USER);
+            authorityRepository.save(user);
+        }
     }
 
     @AfterAll
     public void cleanupTest() {
         userRepository.deleteAll();
     }
-    <%_ if (usesCache) { _%>
+<%_ if (usesCache) { _%>
 
     @BeforeEach
     public void setup() {
         cacheManager.getCache(UserRepository.USERS_CACHE).invalidateAll();
     }
-    <%_ } _%>
+<%_ } _%>
 
 
     private void resetDefaultUser() {
@@ -208,6 +219,10 @@ public class UserResourceIT {
         HttpResponse<User> response = client.exchange(HttpRequest.POST("/api/admin/users", managedUserVM), User.class).blockingFirst();
 
         assertThat(response.status().getCode()).isEqualTo(HttpStatus.CREATED.getCode());
+        assertThat(response.header(HttpHeaders.LOCATION)).isEqualTo("/api/admin/users/createuser");
+        assertThat(response.header("X-" + applicationName + "-alert")).isEqualTo("userManagement.created");
+        assertThat(response.header("X-" + applicationName + "-params")).isEqualTo("createuser");
+        assertThat(response.body().getLogin()).isEqualTo("createuser");
 
         // Validate the User in the database
         List<User> userList = userRepository.findAll();
@@ -238,7 +253,10 @@ public class UserResourceIT {
         managedUserVM.setAuthorities(Collections.singleton(AuthoritiesConstants.USER));
 
         // An entity with an existing ID cannot be created, so this API call must fail
-        HttpResponse<User> response = client.exchange(HttpRequest.POST("/api/admin/users", managedUserVM), User.class).onErrorReturn(t -> (HttpResponse<User>) ((HttpClientResponseException) t).getResponse()).blockingFirst();
+        HttpResponse<User> response = client
+            .exchange(HttpRequest.POST("/api/admin/users", managedUserVM), User.class)
+            .onErrorReturn(t -> (HttpResponse<User>) ((HttpClientResponseException) t).getResponse())
+            .blockingFirst();
 
         assertThat(response.status().getCode()).isEqualTo(HttpStatus.BAD_REQUEST.getCode());
 
@@ -252,7 +270,7 @@ public class UserResourceIT {
         long databaseSizeBeforeCreate = userRepository.count();
 
         ManagedUserVM managedUserVM = new ManagedUserVM();
-        managedUserVM.setLogin(DEFAULT_LOGIN);// this login should already be used
+        managedUserVM.setLogin(DEFAULT_LOGIN); // this login should already be used
         managedUserVM.setPassword(DEFAULT_PASSWORD);
         managedUserVM.setFirstName(DEFAULT_FIRSTNAME);
         managedUserVM.setLastName(DEFAULT_LASTNAME);
@@ -263,7 +281,10 @@ public class UserResourceIT {
         managedUserVM.setAuthorities(Collections.singleton(AuthoritiesConstants.USER));
 
         // Create the User
-        HttpResponse<User> response = client.exchange(HttpRequest.POST("/api/admin/users", managedUserVM), User.class).onErrorReturn(t -> (HttpResponse<User>) ((HttpClientResponseException) t).getResponse()).blockingFirst();
+        HttpResponse<User> response = client
+            .exchange(HttpRequest.POST("/api/admin/users", managedUserVM), User.class)
+            .onErrorReturn(t -> (HttpResponse<User>) ((HttpClientResponseException) t).getResponse())
+            .blockingFirst();
 
         assertThat(response.status().getCode()).isEqualTo(HttpStatus.BAD_REQUEST.getCode());
 
@@ -281,14 +302,17 @@ public class UserResourceIT {
         managedUserVM.setPassword(DEFAULT_PASSWORD);
         managedUserVM.setFirstName(DEFAULT_FIRSTNAME);
         managedUserVM.setLastName(DEFAULT_LASTNAME);
-        managedUserVM.setEmail(DEFAULT_EMAIL);// this email should already be used
+        managedUserVM.setEmail(DEFAULT_EMAIL); // this email should already be used
         managedUserVM.setActivated(true);
         managedUserVM.setImageUrl(DEFAULT_IMAGEURL);
         managedUserVM.setLangKey(DEFAULT_LANGKEY);
         managedUserVM.setAuthorities(Collections.singleton(AuthoritiesConstants.USER));
 
         // Create the User
-        HttpResponse<User> response = client.exchange(HttpRequest.POST("/api/admin/users", managedUserVM), User.class).onErrorReturn(t -> (HttpResponse<User>) ((HttpClientResponseException) t).getResponse()).blockingFirst();
+        HttpResponse<User> response = client
+            .exchange(HttpRequest.POST("/api/admin/users", managedUserVM), User.class)
+            .onErrorReturn(t -> (HttpResponse<User>) ((HttpClientResponseException) t).getResponse())
+            .blockingFirst();
 
         assertThat(response.status().getCode()).isEqualTo(HttpStatus.BAD_REQUEST.getCode());
 
@@ -313,10 +337,10 @@ public class UserResourceIT {
 
     @Test
     public void getUser() throws Exception {
-        <%_ if (usesCache) { _%>
+<%_ if (usesCache) { _%>
         assertThat(cacheManager.getCache(UserRepository.USERS_CACHE).get(user.getLogin(), User.class)).isNotPresent();
 
-        <%_ } _%>
+<%_ } _%>
         // Get the user
         User u = client.retrieve(HttpRequest.GET("/api/admin/users/" + user.getLogin()), User.class).blockingFirst();
 
@@ -326,15 +350,18 @@ public class UserResourceIT {
         assertThat(u.getEmail()).isEqualTo(DEFAULT_EMAIL);
         assertThat(u.getImageUrl()).isEqualTo(DEFAULT_IMAGEURL);
         assertThat(u.getLangKey()).isEqualTo(DEFAULT_LANGKEY);
-        <%_ if (usesCache) { _%>
+<%_ if (usesCache) { _%>
 
         assertThat(cacheManager.getCache(UserRepository.USERS_CACHE).get(user.getLogin(), User.class)).isPresent();
-        <%_ } _%>
+<%_ } _%>
     }
 
     @Test
     public void getNonExistingUser() throws Exception {
-        HttpResponse<User> response = client.exchange(HttpRequest.GET("/api/admin/users/unknown"), User.class).onErrorReturn(t -> (HttpResponse<User>) ((HttpClientResponseException) t).getResponse()).blockingFirst();
+        HttpResponse<User> response = client
+            .exchange(HttpRequest.GET("/api/admin/users/unknown"), User.class)
+            .onErrorReturn(t -> (HttpResponse<User>) ((HttpClientResponseException) t).getResponse())
+            .blockingFirst();
 
         assertThat(response.getStatus().getCode()).isEqualTo(HttpStatus.NOT_FOUND.getCode());
     }
@@ -360,7 +387,10 @@ public class UserResourceIT {
         managedUserVM.setLastModifiedDate(updatedUser.getLastModifiedDate());
         managedUserVM.setAuthorities(Collections.singleton(AuthoritiesConstants.USER));
 
-        HttpResponse<User> response = client.exchange(HttpRequest.PUT("/api/admin/users", managedUserVM), User.class).onErrorReturn(t -> (HttpResponse<User>) ((HttpClientResponseException) t).getResponse()).blockingFirst();
+        HttpResponse<User> response = client
+            .exchange(HttpRequest.PUT("/api/admin/users/" + managedUserVM.getLogin(), managedUserVM), User.class)
+            .onErrorReturn(t -> (HttpResponse<User>) ((HttpClientResponseException) t).getResponse())
+            .blockingFirst();
 
         assertThat(response.status().getCode()).isEqualTo(HttpStatus.OK.getCode());
 
@@ -398,14 +428,21 @@ public class UserResourceIT {
         managedUserVM.setLastModifiedDate(oldUser.getLastModifiedDate());
         managedUserVM.setAuthorities(Collections.singleton(AuthoritiesConstants.USER));
 
-        HttpResponse<User> response = client.exchange(HttpRequest.PUT("/api/admin/users", managedUserVM), User.class).onErrorReturn(t -> (HttpResponse<User>) ((HttpClientResponseException) t).getResponse()).blockingFirst();
+        HttpResponse<User> response = client
+            .exchange(HttpRequest.PUT("/api/admin/users/" + managedUserVM.getLogin(), managedUserVM), User.class)
+            .onErrorReturn(t -> (HttpResponse<User>) ((HttpClientResponseException) t).getResponse())
+            .blockingFirst();
 
         assertThat(response.status().getCode()).isEqualTo(HttpStatus.OK.getCode());
 
         // Validate the User in the database
         List<User> userList = userRepository.findAll();
         assertThat(userList.size()).isEqualTo(databaseSizeBeforeUpdate);
-        User testUser = userList.stream().filter(u -> u.getId().equals(oldUser.getId())).findFirst().get();
+        User testUser = userList
+            .stream()
+            .filter(u -> u.getId().equals(oldUser.getId()))
+            .findFirst()
+            .get();
         assertThat(testUser.getLogin()).isEqualTo(UPDATED_LOGIN);
         assertThat(testUser.getFirstName()).isEqualTo(UPDATED_FIRSTNAME);
         assertThat(testUser.getLastName()).isEqualTo(UPDATED_LASTNAME);
@@ -438,7 +475,7 @@ public class UserResourceIT {
         managedUserVM.setPassword(updatedUser.getPassword());
         managedUserVM.setFirstName(updatedUser.getFirstName());
         managedUserVM.setLastName(updatedUser.getLastName());
-        managedUserVM.setEmail("jhipster@localhost");// this email should already be used by anotherUser
+        managedUserVM.setEmail("jhipster@localhost"); // this email should already be used by anotherUser
         managedUserVM.setActivated(updatedUser.getActivated());
         managedUserVM.setImageUrl(updatedUser.getImageUrl());
         managedUserVM.setLangKey(updatedUser.getLangKey());
@@ -446,7 +483,10 @@ public class UserResourceIT {
         managedUserVM.setLastModifiedDate(updatedUser.getLastModifiedDate());
         managedUserVM.setAuthorities(Collections.singleton(AuthoritiesConstants.USER));
 
-        HttpResponse<User> response = client.exchange(HttpRequest.PUT("/api/admin/users", managedUserVM), User.class).onErrorReturn(t -> (HttpResponse<User>) ((HttpClientResponseException) t).getResponse()).blockingFirst();
+        HttpResponse<User> response = client
+            .exchange(HttpRequest.PUT("/api/admin/users/" + managedUserVM.getLogin(), managedUserVM), User.class)
+            .onErrorReturn(t -> (HttpResponse<User>) ((HttpClientResponseException) t).getResponse())
+            .blockingFirst();
 
         assertThat(response.status().getCode()).isEqualTo(HttpStatus.BAD_REQUEST.getCode());
 
@@ -472,7 +512,7 @@ public class UserResourceIT {
 
         ManagedUserVM managedUserVM = new ManagedUserVM();
         managedUserVM.setId(updatedUser.getId());
-        managedUserVM.setLogin("jhipster");// this login should already be used by anotherUser
+        managedUserVM.setLogin("jhipster"); // this login should already be used by anotherUser
         managedUserVM.setPassword(updatedUser.getPassword());
         managedUserVM.setFirstName(updatedUser.getFirstName());
         managedUserVM.setLastName(updatedUser.getLastName());
@@ -484,7 +524,10 @@ public class UserResourceIT {
         managedUserVM.setLastModifiedDate(updatedUser.getLastModifiedDate());
         managedUserVM.setAuthorities(Collections.singleton(AuthoritiesConstants.USER));
 
-        HttpResponse<User> response = client.exchange(HttpRequest.PUT("/api/admin/users", managedUserVM), User.class).onErrorReturn(t -> (HttpResponse<User>) ((HttpClientResponseException) t).getResponse()).blockingFirst();
+        HttpResponse<User> response = client
+            .exchange(HttpRequest.PUT("/api/admin/users/" + managedUserVM.getLogin(), managedUserVM), User.class)
+            .onErrorReturn(t -> (HttpResponse<User>) ((HttpClientResponseException) t).getResponse())
+            .blockingFirst();
 
         assertThat(response.status().getCode()).isEqualTo(HttpStatus.BAD_REQUEST.getCode());
 
@@ -493,19 +536,139 @@ public class UserResourceIT {
     }
 
     @Test
+    public void updateUserWithAnotherLoginInTheUrl() throws Exception {
+        ManagedUserVM managedUserVM = new ManagedUserVM();
+        managedUserVM.setId(user.getId());
+        managedUserVM.setLogin(user.getLogin());
+        managedUserVM.setPassword(UPDATED_PASSWORD);
+        managedUserVM.setEmail(user.getEmail());
+        managedUserVM.setActivated(true);
+        managedUserVM.setLangKey(DEFAULT_LANGKEY);
+
+        HttpResponse<?> response = exchange(client, HttpRequest.PUT("/api/admin/users/another", managedUserVM));
+
+        assertThat(response.status().getCode()).isEqualTo(HttpStatus.BAD_REQUEST.getCode());
+        assertThat(problem(response).get("message")).isEqualTo("error.idinvalid");
+        assertThat(problem(response).get("params")).isEqualTo("userManagement");
+        assertThat(response.header("X-" + applicationName + "-error")).isEqualTo("error.idinvalid");
+    }
+
+    @Test
+    public void updateUserWithTheLoginInUpperCaseInTheUrl() throws Exception {
+        ManagedUserVM managedUserVM = new ManagedUserVM();
+        managedUserVM.setId(user.getId());
+        managedUserVM.setLogin(user.getLogin());
+        managedUserVM.setPassword(UPDATED_PASSWORD);
+        managedUserVM.setFirstName(DEFAULT_FIRSTNAME);
+        managedUserVM.setLastName(DEFAULT_LASTNAME);
+        managedUserVM.setEmail(user.getEmail());
+        managedUserVM.setActivated(true);
+        managedUserVM.setImageUrl(DEFAULT_IMAGEURL);
+        managedUserVM.setLangKey(DEFAULT_LANGKEY);
+        managedUserVM.setAuthorities(Collections.singleton(AuthoritiesConstants.USER));
+
+        HttpResponse<?> response = exchange(
+            client,
+            HttpRequest.PUT("/api/admin/users/" + user.getLogin().toUpperCase(Locale.ENGLISH), managedUserVM)
+        );
+
+        assertThat(response.status().getCode()).isEqualTo(HttpStatus.OK.getCode());
+        assertThat(response.header("X-" + applicationName + "-alert")).isEqualTo("userManagement.updated");
+    }
+
+    @Test
+    public void updateNonExistingUser() throws Exception {
+        ManagedUserVM managedUserVM = new ManagedUserVM();
+        managedUserVM.setId(Long.MAX_VALUE);
+        managedUserVM.setLogin("unknown");
+        managedUserVM.setPassword(UPDATED_PASSWORD);
+        managedUserVM.setEmail("unknown@localhost");
+        managedUserVM.setActivated(true);
+        managedUserVM.setLangKey(DEFAULT_LANGKEY);
+
+        HttpResponse<?> response = exchange(client, HttpRequest.PUT("/api/admin/users/unknown", managedUserVM));
+
+        assertThat(response.status().getCode()).isEqualTo(HttpStatus.NOT_FOUND.getCode());
+        assertThat(problem(response).get("message")).isEqualTo("error.http.404");
+    }
+
+    @Test
+    public void updateUserWithoutTheLoginInTheUrl() throws Exception {
+        ManagedUserVM managedUserVM = new ManagedUserVM();
+        managedUserVM.setId(user.getId());
+        managedUserVM.setLogin(user.getLogin());
+        managedUserVM.setEmail(user.getEmail());
+
+        HttpResponse<?> response = exchange(client, HttpRequest.PUT("/api/admin/users", managedUserVM));
+
+        assertThat(response.status().getCode()).isEqualTo(HttpStatus.METHOD_NOT_ALLOWED.getCode());
+        assertThat(problem(response).get("message")).isEqualTo("error.http.405");
+        assertThat(String.join(",", response.getHeaders().getAll(HttpHeaders.ALLOW)).split(", ?")).containsExactlyInAnyOrder("GET", "POST");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    public void getUserWithALoginOutOfItsPattern() throws Exception {
+        HttpResponse<?> response = exchange(client, HttpRequest.GET("/api/admin/users/a%20b"));
+
+        assertThat(response.status().getCode()).isEqualTo(HttpStatus.BAD_REQUEST.getCode());
+        assertThat(problem(response).get("message")).isEqualTo(ErrorConstants.ERR_VALIDATION);
+        List<Map<String, String>> fieldErrors = (List<Map<String, String>>) problem(response).get("fieldErrors");
+        assertThat(fieldErrors).hasSize(1);
+        assertThat(fieldErrors.get(0).get("objectName")).isEqualTo("userResource");
+        assertThat(fieldErrors.get(0).get("field")).isEqualTo("login");
+        assertThat(fieldErrors.get(0).get("code")).isEqualTo("Pattern");
+    }
+
+    @Test
+    public void getAllUsersWithPagination() throws Exception {
+        long count = userRepository.count();
+        String url = "http://localhost:" + server.getPort() + "/api/admin/users?sort=id,desc";
+
+        HttpResponse<List<User>> response = exchange(
+            client,
+            HttpRequest.GET("/api/admin/users?sort=id,desc&page=0&size=1"),
+            Argument.listOf(User.class)
+        );
+
+        assertThat(response.status().getCode()).isEqualTo(HttpStatus.OK.getCode());
+        assertThat(response.body()).hasSize(1);
+        assertThat(response.header("X-Total-Count")).isEqualTo(String.valueOf(count));
+        assertThat(response.header(HttpHeaders.LINK))
+            .contains("<" + url.replace(",", "%2C") + "&page=" + (count - 1) + "&size=1>; rel=\"last\"")
+            .contains("<" + url.replace(",", "%2C") + "&page=0&size=1>; rel=\"first\"");
+    }
+
+    @Test
+    public void getAllUsersSortedByAPropertyThatIsNotSortable() throws Exception {
+        for (String sort : List.of("password", "resetKey,desc", "authorities", "nothing")) {
+            HttpResponse<?> response = exchange(client, HttpRequest.GET("/api/admin/users?sort=" + sort));
+
+            assertThat(response.status().getCode()).isEqualTo(HttpStatus.BAD_REQUEST.getCode());
+            assertThat(problem(response).get("message")).isEqualTo("error.notsortable");
+            assertThat(problem(response).get("params")).isEqualTo("userManagement");
+            assertThat(problem(response)).doesNotContainKey("detail");
+            assertThat(response.header("X-" + applicationName + "-error")).isEqualTo("error.notsortable");
+            assertThat(response.header("X-" + applicationName + "-params")).isEqualTo("userManagement");
+        }
+    }
+
+    @Test
     public void deleteUser() throws Exception {
         long databaseSizeBeforeDelete = userRepository.count();
 
         // Delete the user
 
-        HttpResponse<User> response = client.exchange(HttpRequest.DELETE("/api/admin/users/" + user.getLogin()), User.class).onErrorReturn(t -> (HttpResponse<User>) ((HttpClientResponseException) t).getResponse()).blockingFirst();
+        HttpResponse<User> response = client
+            .exchange(HttpRequest.DELETE("/api/admin/users/" + user.getLogin()), User.class)
+            .onErrorReturn(t -> (HttpResponse<User>) ((HttpClientResponseException) t).getResponse())
+            .blockingFirst();
 
         assertThat(response.status().getCode()).isEqualTo(HttpStatus.NO_CONTENT.getCode());
-        <%_ if (usesCache) { _%>
+  <%_ if (usesCache) { _%>
 
-        assertThat(
-            cacheManager.getCache(UserRepository.USERS_CACHE).get(user.getLogin(), User.class)).isEmpty();
-        <%_ } _%>
+        assertThat(cacheManager.getCache(UserRepository.USERS_CACHE).get(user.getLogin(), User.class)).isEmpty();
+  <%_ } _%>
 
         // Validate the database is empty
         List<User> userList = userRepository.findAll();
@@ -513,38 +676,37 @@ public class UserResourceIT {
 
         resetDefaultUser();
     }
-<%_ } _%>
 
     @Test
-    public void getAllAuthorities() throws Exception {
+    public void deleteNonExistingUser() throws Exception {
+        HttpResponse<?> response = exchange(client, HttpRequest.DELETE("/api/admin/users/unknown"));
 
-        HttpResponse<List<String>> response = client.exchange(HttpRequest.GET("/api/authorities"), Argument.listOf(String.class)).onErrorReturn(t -> (HttpResponse<List<String>>) ((HttpClientResponseException) t).getResponse()).blockingFirst();
-
-        assertThat(response.status().getCode()).isEqualTo(HttpStatus.OK.getCode());
-        assertThat(response.body()).contains(AuthoritiesConstants.USER);
-        assertThat(response.body()).contains(AuthoritiesConstants.ADMIN);
+        assertThat(response.status().getCode()).isEqualTo(HttpStatus.NO_CONTENT.getCode());
+        assertThat(response.header("X-" + applicationName + "-alert")).isEqualTo("userManagement.deleted");
+        assertThat(response.header("X-" + applicationName + "-params")).isEqualTo("unknown");
     }
+<%_ } _%>
 
     @Test
     public void testUserEquals() throws Exception {
         User user1 = new User();
-        <%_ if (authenticationType !== 'oauth2') { _%>
+<%_ if (authenticationType !== 'oauth2') { _%>
         user1.setId(1L);
-        <%_ } else { _%>
+<%_ } else { _%>
         user1.setId("id1");
-        <%_ } _%>
+<%_ } _%>
         User user2 = new User();
-        <%_ if (authenticationType !== 'oauth2') { _%>
+<%_ if (authenticationType !== 'oauth2') { _%>
         user2.setId(1L);
-        <%_ } else { _%>
+<%_ } else { _%>
         user2.setId("id1");
-        <%_ } _%>
+<%_ } _%>
         assertThat(user1).isEqualTo(user2);
-        <%_ if (authenticationType !== 'oauth2') { _%>
+<%_ if (authenticationType !== 'oauth2') { _%>
         user2.setId(2L);
-        <%_ } else { _%>
+<%_ } else { _%>
         user2.setId("id2");
-        <%_ } _%>
+<%_ } _%>
         assertThat(user1).isNotEqualTo(user2);
         user1.setId(null);
         assertThat(user1).isNotEqualTo(user2);

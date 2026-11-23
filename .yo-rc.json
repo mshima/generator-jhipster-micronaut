@@ -8,21 +8,9 @@
     "defaultCommand": "generate-blueprint",
     "entities": [],
     "generators": {
-      "angular": {
-        "command": false,
-        "priorities": ["writing", "postWriting"],
-        "sbs": true,
-        "written": true
-      },
       "client": {
         "command": false,
         "priorities": ["writing"],
-        "sbs": true,
-        "written": true
-      },
-      "cypress": {
-        "command": false,
-        "priorities": ["postWriting"],
         "sbs": true,
         "written": true
       },
@@ -98,12 +86,6 @@
         "sbs": false,
         "written": true
       },
-      "react": {
-        "command": false,
-        "priorities": ["writing", "postWriting"],
-        "sbs": true,
-        "written": true
-      },
       "server": {
         "command": false,
         "priorities": ["composing"],
@@ -127,6 +109,6 @@
     "projectName": "Micronaut Blueprint",
     "sampleWritten": true,
     "skipCommitHook": true,
-    "subGenerators": ["angular", "client", "cypress", "heroku", "react", "server"]
+    "subGenerators": ["client", "heroku", "server"]
   }
 }

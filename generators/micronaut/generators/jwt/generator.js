@@ -1,5 +1,5 @@
 import BaseApplicationGenerator from 'generator-jhipster/generators/base-application';
-import { javaMainPackageTemplatesBlock } from 'generator-jhipster/generators/java/support';
+import { javaMainPackageTemplatesBlock, javaTestPackageTemplatesBlock } from 'generator-jhipster/generators/java/support';
 
 /**
  * The authentication by a JWT of the application: the login that answers the token of a user of the database.
@@ -19,6 +19,10 @@ export default class extends BaseApplicationGenerator {
               // The login authenticates the users of the application: without them there is no one to log in.
               condition: data => data.generateUserManagement,
               templates: ['web/rest/UserJWTController.java'],
+            }),
+            javaTestPackageTemplatesBlock({
+              condition: data => data.generateUserManagement,
+              templates: ['security/jwt/JWTFilterTest.java', 'web/rest/UserJWTControllerIT.java'],
             }),
           ],
           context: application,

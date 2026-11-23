@@ -1,36 +1,38 @@
-package <%=packageName%>.web.rest;
+package <%= packageName %>.web.rest;
 
 <%_ if (cacheProvider === 'redis') { _%>
 import <%= packageName %>.RedisTestContainerExtension;
 <%_ } _%>
-import <%=packageName%>.<%= mainClass %>;
-import <%=packageName%>.config.Constants;
-import <%=packageName%>.domain.Authority;
-import <%=packageName%>.domain.User;
-import <%=packageName%>.repository.AuthorityRepository;
-import <%=packageName%>.repository.UserRepository;
-import <%=packageName%>.security.AuthoritiesConstants;
+import <%= packageName %>.<%= mainClass %>;
+import <%= packageName %>.config.Constants;
+import <%= packageName %>.domain.Authority;
+import <%= packageName %>.domain.User;
+import <%= packageName %>.repository.AuthorityRepository;
+import <%= packageName %>.repository.UserRepository;
+import <%= packageName %>.security.AuthoritiesConstants;
 <%_ if (authenticationType !== 'oauth2') { _%>
-import <%=packageName%>.security.PasswordEncoder;
-import <%=packageName%>.service.MailService;
+import <%= packageName %>.security.PasswordEncoder;
+import <%= packageName %>.service.MailService;
 <%_ } _%>
-import <%=packageName%>.service.UserService;
-import <%=packageName%>.service.dto.PasswordChangeDTO;
-import <%=packageName%>.service.dto.<%= user.adminUserDto %>;
-import <%=packageName%>.web.rest.vm.ManagedUserVM;
+import <%= packageName %>.service.UserService;
+import <%= packageName %>.service.dto.PasswordChangeDTO;
+import <%= packageName %>.service.dto.<%= user.adminUserDto %>;
+<%_ if (authenticationType !== 'oauth2') { _%>
+import <%= packageName %>.web.rest.errors.ErrorConstants;
+import <%= packageName %>.web.rest.vm.KeyAndPasswordVM;
+<%_ } _%>
+import <%= packageName %>.web.rest.vm.ManagedUserVM;
 import io.micronaut.context.annotation.Property;
 import io.micronaut.core.type.Argument;
 import io.micronaut.http.HttpRequest;
 import io.micronaut.http.HttpResponse;
 import io.micronaut.http.HttpStatus;
-import io.micronaut.http.MediaType;
 import io.micronaut.rxjava3.http.client.Rx3HttpClient;
 import io.micronaut.http.client.annotation.Client;
 import io.micronaut.http.client.exceptions.HttpClientResponseException;
 import io.micronaut.test.extensions.junit5.annotation.MicronautTest;
 import io.micronaut.test.annotation.MockBean;
 import org.apache.commons.lang3.RandomStringUtils;
-import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 <%_ if (cacheProvider === 'redis') { _%>
@@ -43,6 +45,8 @@ import java.util.HashSet;
 import java.util.Optional;
 import java.util.Set;
 
+import static <%= packageName %>.test.util.TestUtil.exchange;
+import static <%= packageName %>.test.util.TestUtil.problem;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
@@ -60,10 +64,10 @@ public class AccountResourceIT {
     @Inject UserRepository userRepository;
     @Inject AuthorityRepository authorityRepository;
     @Inject UserService userService;
-    <%_ if (authenticationType !== 'oauth2') { _%>
+<%_ if (authenticationType !== 'oauth2') { _%>
     @Inject PasswordEncoder passwordEncoder;
     @Inject MailService mailService;
-    <%_ } _%>
+<%_ } _%>
     @Inject @Client("/") Rx3HttpClient client;
 
     @MockBean(UserService.class)
@@ -71,7 +75,7 @@ public class AccountResourceIT {
         return mock(UserService.class);
     }
 
-    <%_ if (authenticationType !== 'oauth2') { _%>
+<%_ if (authenticationType !== 'oauth2') { _%>
     @MockBean(MailService.class)
     MailService mailService() {
         return mock(MailService.class);
@@ -84,17 +88,16 @@ public class AccountResourceIT {
     }
 
     @Test
-    public void testNonAuthenticatedUser()  {
-        HttpClientResponseException ex = Assertions.catchThrowableOfType(() -> {
-            client.exchange(HttpRequest.GET("/api/authenticate").accept(MediaType.APPLICATION_JSON_TYPE), String.class).blockingFirst();
-        }, HttpClientResponseException.class);
+    public void testNonAuthenticatedUser() {
+        HttpResponse<?> response = exchange(client, HttpRequest.GET("/api/authenticate"));
 
-        assertThat(ex.getResponse().status().getCode()).isEqualTo(HttpStatus.NOT_FOUND.getCode());
+        assertThat(response.status().getCode()).isEqualTo(HttpStatus.UNAUTHORIZED.getCode());
+        assertThat(response.getBody(String.class)).isEmpty();
     }
-    <%_ } _%>
+<%_ } _%>
 
     @Test
-    public void testGetExistingAccount()  {
+    public void testGetExistingAccount() {
         Set<Authority> authorities = new HashSet<>();
         Authority authority = new Authority();
         authority.setName(AuthoritiesConstants.ADMIN);
@@ -122,18 +125,18 @@ public class AccountResourceIT {
 
 
     @Test
-    public void testGetUnknownAccount()  {
+    public void testGetUnknownAccount() {
         when(userService.getUserWithAuthorities()).thenReturn(Optional.empty());
 
-        HttpResponse<String> response = client.exchange(HttpRequest.GET("/api/account"), String.class).
-            onErrorReturn(t -> (HttpResponse<String>) ((HttpClientResponseException) t).getResponse()).blockingFirst();
+        HttpResponse<?> response = exchange(client, HttpRequest.GET("/api/account"));
 
-        assertThat(response.status().getCode()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR.getCode());
+        assertThat(response.status().getCode()).isEqualTo(HttpStatus.BAD_REQUEST.getCode());
+        assertThat(problem(response).get("title")).isEqualTo("Account resource request invalid");
     }
 
-    <%_ if (authenticationType !== 'oauth2') { _%>
+<%_ if (authenticationType !== 'oauth2') { _%>
     @Test
-    public void testRegisterValid()  {
+    public void testRegisterValid() {
         ManagedUserVM validUser = new ManagedUserVM();
         validUser.setLogin("test-register-valid");
         validUser.setPassword("password");
@@ -181,7 +184,7 @@ public class AccountResourceIT {
         invalidUser.setPassword("password");
         invalidUser.setFirstName("Bob");
         invalidUser.setLastName("Green");
-        invalidUser.setEmail("invalid");// <-- invalid
+        invalidUser.setEmail("invalid"); // <-- invalid
         invalidUser.setActivated(true);
         invalidUser.setImageUrl("http://placehold.it/50x50");
         invalidUser.setLangKey(Constants.DEFAULT_LANGUAGE);
@@ -244,7 +247,44 @@ public class AccountResourceIT {
 
 
     @Test
-    public void testSaveAccount()  {
+    public void testRegisterPasswordOverTheLimit() {
+        ManagedUserVM invalidUser = new ManagedUserVM();
+        invalidUser.setLogin("bob");
+        invalidUser.setPassword("a".repeat(ManagedUserVM.PASSWORD_MAX_LENGTH + 1));
+        invalidUser.setFirstName("Bob");
+        invalidUser.setLastName("Green");
+        invalidUser.setEmail("bob@example.com");
+        invalidUser.setActivated(true);
+        invalidUser.setImageUrl("http://placehold.it/50x50");
+        invalidUser.setLangKey(Constants.DEFAULT_LANGUAGE);
+        invalidUser.setAuthorities(Collections.singleton(AuthoritiesConstants.USER));
+
+        HttpResponse<?> response = exchange(client, HttpRequest.POST("/api/register", invalidUser));
+
+        assertThat(response.status().getCode()).isEqualTo(HttpStatus.BAD_REQUEST.getCode());
+        verify(userService, never()).registerUser(any(), anyString());
+    }
+
+    @Test
+    public void testActivateAccountWithWrongKey() {
+        when(userService.activateRegistration("wrong_activation_key")).thenReturn(Optional.empty());
+
+        HttpResponse<?> response = exchange(client, HttpRequest.GET("/api/activate?key=wrong_activation_key"));
+
+        assertThat(response.status().getCode()).isEqualTo(HttpStatus.BAD_REQUEST.getCode());
+        assertThat(problem(response).get("title")).isEqualTo("Account resource request invalid");
+    }
+
+    @Test
+    public void testActivateAccountWithoutKey() {
+        HttpResponse<?> response = exchange(client, HttpRequest.GET("/api/activate"));
+
+        assertThat(response.status().getCode()).isEqualTo(HttpStatus.BAD_REQUEST.getCode());
+        assertThat(problem(response).get("message")).isEqualTo("error.http.400");
+    }
+
+    @Test
+    public void testSaveAccount() {
         when(userService.getCurrentUserLogin()).thenReturn(Optional.of("save-account"));
         User user = new User();
         user.setLogin("save-account");
@@ -269,12 +309,11 @@ public class AccountResourceIT {
 
         assertThat(response.status().getCode()).isEqualTo(HttpStatus.OK.getCode());
 
-        verify(userService, times(1)).updateUser("firstname", "lastname",
-            "save-account@example.com", "en", "http://placehold.it/50x50");
+        verify(userService, times(1)).updateUser("firstname", "lastname", "save-account@example.com", "en", "http://placehold.it/50x50");
     }
 
     @Test
-    public void testSaveInvalidEmail()  {
+    public void testSaveInvalidEmail() {
         when(userService.getCurrentUserLogin()).thenReturn(Optional.of("save-invalid-email"));
         User user = new User();
         user.setLogin("save-invalid-email");
@@ -294,8 +333,10 @@ public class AccountResourceIT {
         userDTO.setLangKey(Constants.DEFAULT_LANGUAGE);
         userDTO.setAuthorities(Collections.singleton(AuthoritiesConstants.ADMIN));
 
-        HttpResponse<String> response = client.exchange(HttpRequest.POST("/api/account", userDTO), String.class).
-            onErrorReturn(t -> (HttpResponse<String>) ((HttpClientResponseException) t).getResponse()).blockingFirst();
+        HttpResponse<String> response = client
+            .exchange(HttpRequest.POST("/api/account", userDTO), String.class)
+            .onErrorReturn(t -> (HttpResponse<String>) ((HttpClientResponseException) t).getResponse())
+            .blockingFirst();
 
         assertThat(response.status().getCode()).isEqualTo(HttpStatus.BAD_REQUEST.getCode());
 
@@ -303,7 +344,7 @@ public class AccountResourceIT {
     }
 
     @Test
-    public void testSaveExistingEmail()  {
+    public void testSaveExistingEmail() {
         when(userService.getCurrentUserLogin()).thenReturn(Optional.of("save-existing-email"));
         User user = new User();
         user.setLogin("save-existing-email");
@@ -331,8 +372,10 @@ public class AccountResourceIT {
         userDTO.setLangKey(Constants.DEFAULT_LANGUAGE);
         userDTO.setAuthorities(Collections.singleton(AuthoritiesConstants.ADMIN));
 
-        HttpResponse<String> response = client.exchange(HttpRequest.POST("/api/account", userDTO), String.class).
-            onErrorReturn(t -> (HttpResponse<String>) ((HttpClientResponseException) t).getResponse()).blockingFirst();
+        HttpResponse<String> response = client
+            .exchange(HttpRequest.POST("/api/account", userDTO), String.class)
+            .onErrorReturn(t -> (HttpResponse<String>) ((HttpClientResponseException) t).getResponse())
+            .blockingFirst();
 
         assertThat(response.status().getCode()).isEqualTo(HttpStatus.BAD_REQUEST.getCode());
 
@@ -367,8 +410,13 @@ public class AccountResourceIT {
 
         assertThat(response.status().getCode()).isEqualTo(HttpStatus.OK.getCode());
 
-        verify(userService, times(1)).updateUser("firstname", "lastname",
-            "save-existing-email-and-login@example.com", "en", "http://placehold.it/50x50");
+        verify(userService, times(1)).updateUser(
+            "firstname",
+            "lastname",
+            "save-existing-email-and-login@example.com",
+            "en",
+            "http://placehold.it/50x50"
+        );
         User updatedUser = userRepository.findOneByLogin("save-existing-email-and-login").orElse(null);
         assertThat(updatedUser.getEmail()).isEqualTo("save-existing-email-and-login@example.com");
     }
@@ -392,7 +440,7 @@ public class AccountResourceIT {
     }
 
     @Test
-    public void testChangePassword()  {
+    public void testChangePassword() {
         User user = new User();
         String currentPassword = RandomStringUtils.random(60);
         user.setPassword(passwordEncoder.encode(currentPassword));
@@ -409,7 +457,7 @@ public class AccountResourceIT {
     }
 
     @Test
-    public void testRequestPasswordReset()  {
+    public void testRequestPasswordReset() {
         User user = new User();
         user.setPassword(RandomStringUtils.random(60));
         user.setActivated(true);
@@ -418,11 +466,56 @@ public class AccountResourceIT {
         userRepository.saveAndFlush(user);
         when(userService.requestPasswordReset(anyString())).thenReturn(Optional.of(user));
 
-        HttpResponse<String> response = client.exchange(HttpRequest.POST("/api/account/reset-password/init", "password-reset@example.com").contentType("text/plain"), Argument.of(String.class)).
-            onErrorReturn(t -> (HttpResponse<String>) ((HttpClientResponseException) t).getResponse()).blockingFirst();
+        HttpResponse<String> response = client
+            .exchange(
+                HttpRequest.POST("/api/account/reset-password/init", "password-reset@example.com").contentType("text/plain"),
+                Argument.of(String.class)
+            )
+            .onErrorReturn(t -> (HttpResponse<String>) ((HttpClientResponseException) t).getResponse())
+            .blockingFirst();
 
         assertThat(response.status().getCode()).isEqualTo(HttpStatus.OK.getCode());
         verify(userService, times(1)).requestPasswordReset(anyString());
     }
-    <%_ } _%>
+
+    @Test
+    public void testChangePasswordOverTheLimit() {
+        String newPassword = "a".repeat(ManagedUserVM.PASSWORD_MAX_LENGTH + 1);
+
+        HttpResponse<?> response = exchange(
+            client,
+            HttpRequest.POST("/api/account/change-password", new PasswordChangeDTO("current password", newPassword))
+        );
+
+        assertThat(response.status().getCode()).isEqualTo(HttpStatus.BAD_REQUEST.getCode());
+        assertThat(problem(response).get("type")).isEqualTo(ErrorConstants.INVALID_PASSWORD_TYPE.toString());
+        verify(userService, never()).changePassword(anyString(), anyString());
+    }
+
+    @Test
+    public void testFinishPasswordResetWrongKey() {
+        when(userService.completePasswordReset("new password", "wrong reset key")).thenReturn(Optional.empty());
+        KeyAndPasswordVM keyAndPassword = new KeyAndPasswordVM();
+        keyAndPassword.setKey("wrong reset key");
+        keyAndPassword.setNewPassword("new password");
+
+        HttpResponse<?> response = exchange(client, HttpRequest.POST("/api/account/reset-password/finish", keyAndPassword));
+
+        assertThat(response.status().getCode()).isEqualTo(HttpStatus.BAD_REQUEST.getCode());
+        assertThat(problem(response).get("title")).isEqualTo("Account resource request invalid");
+    }
+
+    @Test
+    public void testFinishPasswordResetOverTheLimit() {
+        KeyAndPasswordVM keyAndPassword = new KeyAndPasswordVM();
+        keyAndPassword.setKey("reset key");
+        keyAndPassword.setNewPassword("a".repeat(ManagedUserVM.PASSWORD_MAX_LENGTH + 1));
+
+        HttpResponse<?> response = exchange(client, HttpRequest.POST("/api/account/reset-password/finish", keyAndPassword));
+
+        assertThat(response.status().getCode()).isEqualTo(HttpStatus.BAD_REQUEST.getCode());
+        assertThat(problem(response).get("type")).isEqualTo(ErrorConstants.INVALID_PASSWORD_TYPE.toString());
+        verify(userService, never()).completePasswordReset(anyString(), anyString());
+    }
+<%_ } _%>
 }

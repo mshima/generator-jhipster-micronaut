@@ -110,9 +110,6 @@ exports[`SubGenerator micronaut:user-management of micronaut JHipster blueprint 
   "src/test/java/com/mycompany/myapp/security/DomainUserDetailsServiceIT.java": {
     "stateCleared": "modified",
   },
-  "src/test/java/com/mycompany/myapp/security/jwt/JWTFilterTest.java": {
-    "stateCleared": "modified",
-  },
   "src/test/java/com/mycompany/myapp/service/MailServiceIT.java": {
     "stateCleared": "modified",
   },
@@ -125,7 +122,10 @@ exports[`SubGenerator micronaut:user-management of micronaut JHipster blueprint 
   "src/test/java/com/mycompany/myapp/web/rest/AccountResourceIT.java": {
     "stateCleared": "modified",
   },
-  "src/test/java/com/mycompany/myapp/web/rest/UserJWTControllerIT.java": {
+  "src/test/java/com/mycompany/myapp/web/rest/AuthorityResourceIT.java": {
+    "stateCleared": "modified",
+  },
+  "src/test/java/com/mycompany/myapp/web/rest/PublicUserResourceIT.java": {
     "stateCleared": "modified",
   },
   "src/test/java/com/mycompany/myapp/web/rest/UserResourceIT.java": {

@@ -1,4 +1,4 @@
-package <%=packageName%>.config;
+package <%= packageName %>.config;
 
 <%_ if (cacheProvider === 'redis') { _%>
 import <%= packageName %>.RedisTestContainerExtension;
@@ -22,6 +22,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 
 import java.util.*;
 
+import static <%= packageName %>.security.TestAuthenticationFetcher.asUser;
 import static org.assertj.core.api.Assertions.assertThat;
 
 <%_ if (cacheProvider === 'redis') { _%>
@@ -57,7 +58,7 @@ public class CorsTest implements TestPropertyProvider {
     public void testCorsFilterDeactivated() throws Exception {
 
         HttpResponse<?> response = client.exchange(
-            HttpRequest.GET("/test/test-cors")
+            asUser(HttpRequest.GET("/api/test-cors"))
                 .header(HttpHeaders.ORIGIN, "other.domain.com")
                 .header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "GET")).blockingFirst();
 

@@ -1,24 +1,32 @@
-package <%=packageName%>.web.rest.errors;
+package <%= packageName %>.web.rest.errors;
 
-import <%=packageName%>.web.rest.errors.handlers.ProblemHandler;
-import io.micronaut.http.HttpRequest;
-import io.micronaut.http.HttpResponse;
-import io.micronaut.http.annotation.Error;
+import io.micronaut.http.HttpStatus;
+import io.micronaut.http.exceptions.HttpStatusException;
 import io.micronaut.http.annotation.*;
 import io.micronaut.security.annotation.Secured;
-import io.micronaut.security.rules.SecurityRule;
-import org.zalando.problem.Problem;
-import org.zalando.problem.Status;
+<%_ if (databaseTypeSql) { _%>
+import jakarta.persistence.EntityNotFoundException;
+<%_ } _%>
+import jakarta.validation.constraints.Size;
 
 import jakarta.validation.Valid;
 
-@Controller("/test")
-@Secured(SecurityRule.IS_ANONYMOUS)
+@Controller("/api/exception-translator-test")
 public class ExceptionTranslatorTestController {
 
+<%_ if (databaseTypeSql) { _%>
+    @Get("/data-integrity-violation")
+    public void dataIntegrityViolation() {
+        throw new EntityNotFoundException("test data integrity violation");
+    }
+
+<%_ } _%>
     @Post("/method-argument")
     public void methodArgument(@Valid @Body TestDTO testDTO) {
     }
+
+    @Post("/method-validation/{name}")
+    public void methodValidation(@PathVariable @Size(max = 3) String name, @Valid @Body TestDTO testDTO) {}
 
     @Get("/missing-servlet-request-part")
     public void missingServletRequestPartException(@Part String part) {
@@ -28,34 +36,27 @@ public class ExceptionTranslatorTestController {
     public void missingServletRequestParameterException(@QueryValue String param) {
     }
 
+    @Get("/binding-failure")
+    public void bindingFailure(@QueryValue Integer number) {}
+
     @Get("/access-denied")
     @Secured("ROLE_ADMIN")
     public void accessdenied() {
     }
 
-    @Get("/unauthorized")
-    @Secured(SecurityRule.IS_AUTHENTICATED)
-    public void unauthorized() {
-
+    @Get("/bad-request-alert")
+    public void badRequestAlert() {
+        throw new BadRequestAlertException("test bad request alert", "test", "testkey");
     }
 
-    @Get("/response-status")
-    public void exceptionWithResponseStatus() {
-        throw new TestResponseStatusException();
+    @Get("/response-status-exception")
+    public void responseStatusException() {
+        throw new HttpStatusException(HttpStatus.CONFLICT, "test response status");
     }
 
     @Get("/internal-server-error")
     public void internalServerError() {
         throw new RuntimeException();
-    }
-
-    @Error(exception = TestResponseStatusException.class)
-    public HttpResponse<Problem> errorResponse(HttpRequest request, TestResponseStatusException exception) {
-        return ProblemHandler.create(Problem.builder().withStatus(Status.BAD_REQUEST).build(), request, exception);
-    }
-
-    @SuppressWarnings("serial")
-    public static class TestResponseStatusException extends RuntimeException {
     }
 
 }

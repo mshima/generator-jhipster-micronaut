@@ -1,0 +1,134 @@
+package <%= packageName %>.security.jwt;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+<%_ if (cacheProvider === 'redis') { _%>
+import <%= packageName %>.RedisTestContainerExtension;
+import org.junit.jupiter.api.extension.ExtendWith;
+<%_ } _%>
+import <%= packageName %>.security.DatabaseAuthenticationProvider;
+import <%= packageName %>.web.rest.vm.LoginVM;
+import io.micronaut.context.annotation.Property;
+import io.micronaut.context.annotation.Replaces;
+import io.micronaut.context.annotation.Requires;
+import io.micronaut.core.annotation.Nullable;
+import io.micronaut.core.type.Argument;
+import io.micronaut.http.HttpHeaders;
+import io.micronaut.http.HttpRequest;
+import io.micronaut.http.HttpResponse;
+import io.micronaut.http.HttpStatus;
+import io.micronaut.http.annotation.Controller;
+import io.micronaut.http.annotation.Get;
+import io.micronaut.http.client.annotation.Client;
+import io.micronaut.http.client.exceptions.HttpClientResponseException;
+import io.micronaut.rxjava3.http.client.Rx3HttpClient;
+import io.micronaut.security.annotation.Secured;
+import io.micronaut.security.authentication.*;
+import io.micronaut.security.authentication.provider.HttpRequestAuthenticationProvider;
+import io.micronaut.security.rules.SecurityRule;
+import io.micronaut.test.extensions.junit5.annotation.MicronautTest;
+import jakarta.inject.Inject;
+import jakarta.inject.Singleton;
+import java.util.Collections;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+
+<%_ if (cacheProvider === 'redis') { _%>
+@ExtendWith(RedisTestContainerExtension.class)
+<%_ } _%>
+@MicronautTest
+@Property(name = "spec.name", value = "JWTFilterTest")
+public class JWTFilterTest {
+
+    @Inject
+    @Client("/")
+    Rx3HttpClient client;
+
+    @Test
+    public void testJWTFilter() throws Exception {
+        LoginVM login = new LoginVM();
+        login.setUsername("test-user");
+        login.setPassword("test-password");
+
+        HttpResponse<Map<String, String>> response = client
+            .exchange(HttpRequest.POST("/api/authenticate", login), Argument.mapOf(String.class, String.class))
+            .blockingFirst();
+
+        String jwt = response.body().get("id_token");
+        assertThat(jwt).isNotEmpty();
+        assertThat(response.header(HttpHeaders.AUTHORIZATION)).isEqualTo("Bearer " + jwt);
+
+        String username = client.retrieve(HttpRequest.GET("/api/test").bearerAuth(jwt)).blockingFirst();
+
+        assertThat(username).isEqualTo("test-user");
+    }
+
+    @Test
+    public void testJWTFilterInvalidToken() throws Exception {
+        String jwt = "wrong_jwt";
+
+        HttpResponse<String> username = client
+            .exchange(HttpRequest.GET("/api/test").bearerAuth(jwt), String.class)
+            .onErrorReturn(t -> (HttpResponse<String>) ((HttpClientResponseException) t).getResponse())
+            .blockingFirst();
+
+        assertThat(username.code()).isEqualTo(HttpStatus.UNAUTHORIZED.getCode());
+    }
+
+    @Test
+    public void testJWTFilterMissingAuthorization() throws Exception {
+        HttpResponse<String> username = client
+            .exchange(HttpRequest.GET("/api/test"), String.class)
+            .onErrorReturn(t -> (HttpResponse<String>) ((HttpClientResponseException) t).getResponse())
+            .blockingFirst();
+
+        assertThat(username.code()).isEqualTo(HttpStatus.UNAUTHORIZED.getCode());
+    }
+
+    @Test
+    public void testJWTFilterMissingToken() throws Exception {
+        HttpResponse<String> username = client
+            .exchange(HttpRequest.GET("/api/test").bearerAuth(""), String.class)
+            .onErrorReturn(t -> (HttpResponse<String>) ((HttpClientResponseException) t).getResponse())
+            .blockingFirst();
+
+        assertThat(username.code()).isEqualTo(HttpStatus.UNAUTHORIZED.getCode());
+    }
+
+    @Test
+    public void testJWTFilterWrongScheme() throws Exception {
+        HttpResponse<String> username = client
+            .exchange(HttpRequest.GET("/api/test").basicAuth("test-user", "test-password"), String.class)
+            .onErrorReturn(t -> (HttpResponse<String>) ((HttpClientResponseException) t).getResponse())
+            .blockingFirst();
+
+        assertThat(username.code()).isEqualTo(HttpStatus.UNAUTHORIZED.getCode());
+    }
+
+    @Controller("/api")
+    static class TestAuthenticationController {
+
+        @Secured(SecurityRule.IS_AUTHENTICATED)
+        @Get("/test")
+        String test(Authentication authentication) {
+            return authentication.getName();
+        }
+    }
+
+    @Replaces(DatabaseAuthenticationProvider.class)
+    @Requires(property = "spec.name", value = "JWTFilterTest")
+    @Singleton
+    static class MockAuthenticationProvider implements HttpRequestAuthenticationProvider<Object> {
+
+        @Override
+        public AuthenticationResponse authenticate(
+            @Nullable HttpRequest<Object> httpRequest,
+            AuthenticationRequest<String, String> authenticationRequest
+        ) {
+            if (authenticationRequest.getIdentity().equals("test-user") && authenticationRequest.getSecret().equals("test-password")) {
+                return AuthenticationResponse.success("test-user", Collections.emptyList());
+            }
+            return AuthenticationResponse.failure();
+        }
+    }
+}

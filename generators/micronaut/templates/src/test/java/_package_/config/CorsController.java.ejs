@@ -1,20 +1,17 @@
-package <%=packageName%>.config;
+package <%= packageName %>.config;
 
 import io.micronaut.http.annotation.Controller;
 import io.micronaut.http.annotation.Get;
 import io.micronaut.http.annotation.Post;
-import io.micronaut.security.annotation.Secured;
-import io.micronaut.security.rules.SecurityRule;
 
-@Controller
-@Secured(SecurityRule.IS_ANONYMOUS)
+@Controller("/api/test-cors")
 public class CorsController {
 
-    @Post("/api/test-cors")
+    @Post
     public void testCorsOnApiPath() {
     }
 
-    @Get("/test/test-cors")
-    public void testCorsOnOtherPath() {
+    @Get
+    public void testCorsDeactivated() {
     }
 }

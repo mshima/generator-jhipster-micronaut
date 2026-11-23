@@ -1,4 +1,4 @@
-package <%=packageName%>.web.rest;
+package <%= packageName %>.web.rest;
 
 import io.micronaut.context.env.Environment;
 import io.micronaut.http.annotation.Controller;
@@ -18,12 +18,12 @@ public class ClientForwardController {
     Environment environment;
 
     /**
-     * Forwards any unmapped paths (except those containing a period) to the client {@code index.html}.
+     * Forwards any unmapped paths (except those containing a period and the ones of the API, of the management and
+     * of the API docs, where a missing route is not found) to the client {@code index.html}.
      * @return forward to client {@code index.html}.
      */
-    @Get("/{path:[^\\.]*}")
+    @Get("/{path:(?!api|management|v3/api-docs)[^\\.]*}")
     public Optional<StreamedFile> forward(String path) {
-        return environment.getResource("classpath:static/index.html")
-            .map(StreamedFile::new);
+        return environment.getResource("classpath:static/index.html").map(StreamedFile::new);
     }
 }

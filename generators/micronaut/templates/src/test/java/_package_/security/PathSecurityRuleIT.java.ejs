@@ -1,0 +1,247 @@
+package <%= packageName %>.security;
+
+import static <%= packageName %>.security.TestAuthenticationFetcher.asAdmin;
+import static <%= packageName %>.security.TestAuthenticationFetcher.asUser;
+import static <%= packageName %>.test.util.TestUtil.exchange;
+import static <%= packageName %>.test.util.TestUtil.problem;
+import static org.assertj.core.api.Assertions.assertThat;
+
+<%_ if (cacheProvider === 'redis') { _%>
+import <%= packageName %>.RedisTestContainerExtension;
+import org.junit.jupiter.api.extension.ExtendWith;
+<%_ } _%>
+import io.micronaut.context.annotation.Property;
+import io.micronaut.context.annotation.Requires;
+import io.micronaut.http.HttpHeaders;
+<%_ if (authenticationTypeJwt || authenticationTypeOauth2) { _%>
+import io.micronaut.http.HttpMethod;
+<%_ } _%>
+import io.micronaut.http.HttpRequest;
+import io.micronaut.http.HttpResponse;
+import io.micronaut.http.HttpStatus;
+import io.micronaut.http.annotation.Controller;
+import io.micronaut.http.annotation.Get;
+import io.micronaut.http.annotation.Post;
+import io.micronaut.http.client.annotation.Client;
+<%_ if (authenticationTypeJwt || authenticationTypeOauth2) { _%>
+import io.micronaut.runtime.server.EmbeddedServer;
+<%_ } _%>
+import io.micronaut.rxjava3.http.client.Rx3HttpClient;
+import io.micronaut.test.extensions.junit5.annotation.MicronautTest;
+import jakarta.inject.Inject;
+import java.util.List;
+<%_ if (authenticationTypeJwt || authenticationTypeOauth2) { _%>
+import java.util.Map;
+<%_ } _%>
+import org.junit.jupiter.api.Test;
+
+/**
+ * Integration tests of the access rules by path ({@link PathSecurityRule}), of the requests refused before them
+ * ({@link RequestFirewallFilter}) and of {@code OPTIONS}: the answers are the same whether a route exists or not.
+ */
+<%_ if (cacheProvider === 'redis') { _%>
+@ExtendWith(RedisTestContainerExtension.class)
+<%_ } _%>
+@MicronautTest
+@Property(name = "spec.name", value = "PathSecurityRuleIT")
+public class PathSecurityRuleIT {
+
+    @Inject
+    @Client("/")
+    Rx3HttpClient client;
+
+<%_ if (authenticationTypeJwt || authenticationTypeOauth2) { _%>
+    @Inject
+    EmbeddedServer server;
+
+<%_ } _%>
+    @Test
+    public void anonymousIsUnauthorized() {
+        for (String path : List.of(
+            "/api/path-security-test",
+            "/api/nothing",
+            "/api/admin/nothing",
+            "/management/nothing",
+            "/v3/api-docs"
+        )) {
+            HttpResponse<?> response = exchange(client, HttpRequest.GET(path));
+
+            assertThat(response.status().getCode()).as(path).isEqualTo(HttpStatus.UNAUTHORIZED.getCode());
+            assertThat(response.getBody(String.class)).isEmpty();
+<%_ if (authenticationTypeJwt || authenticationTypeOauth2) { _%>
+            assertThat(response.header(HttpHeaders.WWW_AUTHENTICATE)).isEqualTo(
+                "Bearer resource_metadata=\"http://localhost:" + server.getPort() + "/.well-known/oauth-protected-resource\""
+            );
+<%_ } _%>
+        }
+    }
+
+<%_ if (authenticationTypeJwt || authenticationTypeOauth2) { _%>
+    @Test
+    public void invalidTokenIsUnauthorized() {
+        HttpResponse<?> response = exchange(client, HttpRequest.GET("/management/info").bearerAuth("invalid"));
+
+        assertThat(response.status().getCode()).isEqualTo(HttpStatus.UNAUTHORIZED.getCode());
+        assertThat(response.header(HttpHeaders.WWW_AUTHENTICATE))
+            .startsWith("Bearer error=\"invalid_token\", error_description=\"The access token is invalid\"")
+            .contains("resource_metadata=");
+    }
+
+<%_ } _%>
+    @Test
+    public void publicPathIsOpen() {
+        HttpResponse<?> response = exchange(client, HttpRequest.GET("/management/info"));
+
+        assertThat(response.status().getCode()).isEqualTo(HttpStatus.OK.getCode());
+    }
+
+<%_ if (authenticationTypeJwt || authenticationTypeOauth2) { _%>
+    @Test
+    @SuppressWarnings("unchecked")
+    public void protectedResourceMetadataIsOpen() {
+        HttpResponse<Map> response = exchange(client, HttpRequest.GET("/.well-known/oauth-protected-resource"), Map.class);
+
+        assertThat(response.status().getCode()).isEqualTo(HttpStatus.OK.getCode());
+        assertThat(response.body()).containsEntry("resource", "http://localhost:" + server.getPort());
+    }
+
+<%_ } _%>
+    @Test
+    public void userIsAllowedOnApi() {
+        HttpResponse<String> response = exchange(client, asUser(HttpRequest.GET("/api/path-security-test")), String.class);
+
+        assertThat(response.status().getCode()).isEqualTo(HttpStatus.OK.getCode());
+        assertThat(response.body()).isEqualTo(TestAuthenticationFetcher.LOGIN);
+    }
+
+    @Test
+    public void userIsForbiddenOnAdminPathsAndOutsideTheRules() {
+        for (String path : List.of(
+            "/api/admin/path-security-test",
+            "/api/admin/nothing",
+            "/management/env",
+            "/management/nothing",
+            "/v3/api-docs"<% if (skipClient) { %>,
+            "/nothing"<% } %>
+        )) {
+            HttpResponse<?> response = exchange(client, asUser(HttpRequest.GET(path)));
+
+            assertThat(response.status().getCode()).as(path).isEqualTo(HttpStatus.FORBIDDEN.getCode());
+            assertThat(response.getBody(String.class)).isEmpty();
+<%_ if (authenticationTypeJwt || authenticationTypeOauth2) { _%>
+            assertThat(response.header(HttpHeaders.WWW_AUTHENTICATE)).startsWith("Bearer error=\"insufficient_scope\"");
+<%_ } _%>
+        }
+    }
+
+    @Test
+    public void adminIsAllowedOnAdminPaths() {
+        HttpResponse<String> response = exchange(client, asAdmin(HttpRequest.GET("/api/admin/path-security-test")), String.class);
+
+        assertThat(response.status().getCode()).isEqualTo(HttpStatus.OK.getCode());
+    }
+
+    @Test
+    public void missingRouteIsNotFound() {
+        for (String path : List.of("/api/nothing", "/api/admin/nothing")) {
+            HttpResponse<?> response = exchange(client, asAdmin(HttpRequest.GET(path)));
+
+            assertThat(response.status().getCode()).as(path).isEqualTo(HttpStatus.NOT_FOUND.getCode());
+            assertThat(problem(response).get("message")).isEqualTo("error.http.404");
+            assertThat(problem(response).get("path")).isEqualTo(path);
+        }
+    }
+
+<%_ if (authenticationTypeJwt || authenticationTypeOauth2) { _%>
+    @Test
+    public void pathOutOfItsNormalFormIsUnauthorized() {
+        for (String path : List.of("/api/path-security-test;a=b", "/api/%2e/path-security-test", "/api/path-security-test%25")) {
+            HttpResponse<?> response = exchange(client, asAdmin(HttpRequest.GET(path)));
+
+            assertThat(response.status().getCode()).as(path).isEqualTo(HttpStatus.UNAUTHORIZED.getCode());
+            assertThat(response.header(HttpHeaders.WWW_AUTHENTICATE)).startsWith("Bearer resource_metadata=");
+        }
+    }
+
+    @Test
+    public void traceIsUnauthorized() {
+        HttpResponse<?> response = exchange(client, asAdmin(HttpRequest.create(HttpMethod.TRACE, "/api/path-security-test")));
+
+        assertThat(response.status().getCode()).isEqualTo(HttpStatus.UNAUTHORIZED.getCode());
+    }
+
+<%_ } _%>
+    @Test
+    public void encodedSlashIsABadRequest() {
+        HttpResponse<?> response = exchange(client, asAdmin(HttpRequest.GET("/api/path-security-test%2fa")));
+
+        assertThat(response.status().getCode()).isEqualTo(HttpStatus.BAD_REQUEST.getCode());
+        assertThat(problem(response).get("message")).isEqualTo("error.http.400");
+    }
+
+    @Test
+    public void contentTypeThatIsNotAMediaTypeIsUnsupported() {
+        HttpResponse<?> response = exchange(
+            client,
+            asAdmin(HttpRequest.POST("/api/path-security-test", "{}").header(HttpHeaders.CONTENT_TYPE, "nonsense"))
+        );
+
+        assertThat(response.status().getCode()).isEqualTo(HttpStatus.UNSUPPORTED_MEDIA_TYPE.getCode());
+        assertThat(problem(response).get("message")).isEqualTo("error.http.415");
+    }
+
+    @Test
+    public void optionsOfAnonymousIsUnauthorized() {
+        HttpResponse<?> response = exchange(client, HttpRequest.OPTIONS("/api/path-security-test"));
+
+        assertThat(response.status().getCode()).isEqualTo(HttpStatus.UNAUTHORIZED.getCode());
+    }
+
+    @Test
+    public void optionsOfAPublicPathTellsItsMethods() {
+        HttpResponse<?> response = exchange(client, HttpRequest.OPTIONS("/management/info"));
+
+        assertThat(response.status().getCode()).isEqualTo(HttpStatus.OK.getCode());
+        assertThat(String.join(",", response.getHeaders().getAll(HttpHeaders.ALLOW)).split(", ?")).contains("GET", "OPTIONS");
+    }
+
+    @Test
+    public void optionsTellsTheMethodsOfARoute() {
+        HttpResponse<?> response = exchange(client, asUser(HttpRequest.OPTIONS("/api/path-security-test")));
+
+        assertThat(response.status().getCode()).isEqualTo(HttpStatus.OK.getCode());
+        assertThat(response.getBody(String.class)).isEmpty();
+        assertThat(String.join(",", response.getHeaders().getAll(HttpHeaders.ALLOW)).split(", ?")).containsExactlyInAnyOrder(
+            "GET",
+            "HEAD",
+            "OPTIONS",
+            "POST"
+        );
+    }
+
+    @Test
+    public void optionsOfAMissingRouteIsNotFound() {
+        HttpResponse<?> response = exchange(client, asUser(HttpRequest.OPTIONS("/api/nothing")));
+
+        assertThat(response.status().getCode()).isEqualTo(HttpStatus.NOT_FOUND.getCode());
+        assertThat(problem(response).get("message")).isEqualTo("error.http.404");
+    }
+
+    @Controller("/api")
+    @Requires(property = "spec.name", value = "PathSecurityRuleIT")
+    static class PathSecurityTestController {
+
+        @Get("/path-security-test")
+        String user(java.security.Principal principal) {
+            return principal.getName();
+        }
+
+        @Post("/path-security-test")
+        void post() {}
+
+        @Get("/admin/path-security-test")
+        String admin(java.security.Principal principal) {
+            return principal.getName();
+        }
+    }
+}

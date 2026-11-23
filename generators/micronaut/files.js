@@ -168,7 +168,12 @@ export const serverFiles = {
   ],
   serverJavaSecurityTest: [
     javaTestPackageTemplatesBlock({
-      templates: ['security/SecurityUtilsUnitTest.java', 'security/SecurityHeaderFilterTest.java'],
+      templates: [
+        'security/PathSecurityRuleIT.java',
+        'security/SecurityUtilsUnitTest.java',
+        'security/SecurityHeaderFilterTest.java',
+        'security/TestAuthenticationFetcher.java',
+      ],
     }),
   ],
   serverJavaRestTest: [
