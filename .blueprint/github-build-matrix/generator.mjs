@@ -1,11 +1,9 @@
-import { join } from 'node:path';
-
-import { convertToGitHubMatrix, getGithubOutputFile, getGithubSamplesGroup, setGithubTaskOutput } from 'generator-jhipster/ci';
+import { getGithubOutputFile, setGithubTaskOutput } from 'generator-jhipster/ci';
 import BaseCoreGenerator from 'generator-jhipster/generators/base-core';
 
+import { WORKFLOWS, samplesGroupMatrix, samplesGroupOf } from '../describe-samples/support/describe-samples.mjs';
+
 export default class extends BaseCoreGenerator {
-  /** @type {string} */
-  samplesFolder;
   /** @type {string} */
   samplesGroup;
   /** @type {object} */
@@ -15,17 +13,10 @@ export default class extends BaseCoreGenerator {
     return this.asAnyTaskGroup({
       async buildMatrix() {
         const { samplesGroup = 'samples' } = this;
-        const templatePath = this.templatePath('../../generate-sample/templates/');
-        const samplesFolder = this.samplesFolder ? join(templatePath, this.samplesFolder) : templatePath;
-        const { samples, warnings } = await getGithubSamplesGroup(samplesFolder, samplesGroup);
-        if (warnings.length > 0) {
-          this.log.info(warnings.join('\n'));
+        if (!samplesGroupOf(samplesGroup)) {
+          throw new Error(`Samples group ${samplesGroup} not found, expected one of ${WORKFLOWS.join(', ')}`);
         }
-        this.matrix = convertToGitHubMatrix(samples);
-        // Micronaut 5 requires Java 25.
-        for (const entry of this.matrix.include) {
-          entry['java-version'] = '25';
-        }
+        this.matrix = samplesGroupMatrix(samplesGroup);
         const githubOutputFile = getGithubOutputFile();
         this.log.info('matrix', this.matrix);
         if (githubOutputFile) {
