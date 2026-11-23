@@ -88,6 +88,9 @@ export default class extends BaseApplicationGenerator {
 
         await this.composeWithJHipster('jhipster-micronaut:micronaut:base-dependencies');
         await this.composeWithJHipster('jhipster-micronaut:micronaut:user-management');
+        if (authenticationType === 'jwt') {
+          await this.composeWithJHipster('jhipster-micronaut:micronaut:jwt');
+        }
         if (authenticationType === 'oauth2') {
           await this.composeWithJHipster('jhipster-micronaut:micronaut:oauth2');
         }

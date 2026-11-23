@@ -1,0 +1,244 @@
+package <%= packageName %>.web.rest.errors.handlers;
+
+import <%= packageName %>.web.rest.errors.ErrorConstants;
+import <%= packageName %>.web.rest.errors.FieldErrorVM;
+import io.micronaut.context.annotation.Primary;
+import io.micronaut.core.annotation.Nullable;
+import io.micronaut.core.convert.exceptions.ConversionErrorException;
+import io.micronaut.core.naming.NameUtils;
+import io.micronaut.http.HttpHeaders;
+import io.micronaut.http.HttpMethod;
+import io.micronaut.http.HttpRequest;
+import io.micronaut.http.HttpStatus;
+import io.micronaut.http.MutableHttpResponse;
+import io.micronaut.http.annotation.Body;
+import io.micronaut.http.codec.CodecException;
+import io.micronaut.http.exceptions.HttpStatusException;
+import io.micronaut.http.server.exceptions.NotAcceptableException;
+import io.micronaut.http.server.exceptions.NotAllowedException;
+import io.micronaut.http.server.exceptions.NotFoundException;
+import io.micronaut.http.server.exceptions.UnsupportedMediaException;
+import io.micronaut.http.server.exceptions.response.ErrorContext;
+import io.micronaut.http.server.exceptions.response.ErrorResponseProcessor;
+import io.micronaut.json.JsonSyntaxException;
+import io.micronaut.web.router.exceptions.UnsatisfiedBodyRouteException;
+import io.micronaut.web.router.exceptions.UnsatisfiedRouteException;
+import jakarta.inject.Singleton;
+<%_ if (databaseTypeSql) { _%>
+import jakarta.persistence.EntityNotFoundException;
+import jakarta.persistence.PersistenceException;
+<%_ } _%>
+import jakarta.validation.ConstraintViolation;
+import jakarta.validation.ConstraintViolationException;
+import jakarta.validation.ElementKind;
+import jakarta.validation.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.regex.Pattern;
+<%_ if (databaseTypeSql) { _%>
+import org.hibernate.PropertyValueException;
+import org.hibernate.TransientObjectException;
+import org.hibernate.exception.DataException;
+<%_ } _%>
+import org.zalando.problem.Problem;
+import org.zalando.problem.ProblemBuilder;
+import org.zalando.problem.Status;
+import tools.jackson.core.JacksonException;
+
+/**
+ * The response of every error the framework handles: a missing route, a method or a media type that is not
+ * supported, a request that cannot be read, converted or validated, a status exception, and an exception nothing
+ * else handles. It replaces the JSON of the framework by the problem JSON of the application.
+ */
+@Singleton
+@Primary
+public class ProblemErrorResponseProcessor extends ProblemHandler implements ErrorResponseProcessor<Problem> {
+
+    private static final String UNEXPECTED = "Unexpected runtime exception";
+    private static final String UNREADABLE = "Failed to read request";
+    private static final Pattern QUALIFIED_CLASS_NAME = Pattern.compile("\\b[a-z_][a-z0-9_]*+(?:\\.[a-z_][a-z0-9_]*+)*+\\.[A-Z]");
+
+    @Override
+    public MutableHttpResponse<Problem> processResponse(ErrorContext errorContext, MutableHttpResponse<?> response) {
+        HttpRequest<?> request = errorContext.getRequest();
+        Throwable cause = errorContext.getRootCause().orElse(null);
+        if (cause instanceof NotAllowedException notAllowed) {
+            // HEAD is answered by the route of GET: the methods to tell are the ones of the routes
+            List<String> allowed = notAllowed
+                .getAllowedMethods()
+                .stream()
+                .filter(method -> !HttpMethod.HEAD.name().equals(method))
+                .toList();
+            response.getHeaders().remove(HttpHeaders.ALLOW);
+            response.getHeaders().allowGeneric(allowed);
+        }
+        return create(toProblem(response.status(), cause, request), request, cause, response);
+    }
+
+    private static Problem toProblem(HttpStatus status, @Nullable Throwable cause, HttpRequest<?> request) {
+        ConstraintViolationException violations = findCause(cause, ConstraintViolationException.class);
+        if (violations != null) {
+            return Problem.builder()
+                .withType(ErrorConstants.CONSTRAINT_VIOLATION_TYPE)
+                .withTitle("Method argument not valid")
+                .withStatus(Status.BAD_REQUEST)
+                .withDetail(UNEXPECTED)
+                .with(MESSAGE_KEY, ErrorConstants.ERR_VALIDATION)
+                .with(FIELD_ERRORS_KEY, fieldErrors(violations))
+                .build();
+        }
+<%_ if (databaseTypeSql) { _%>
+        if (isDataIntegrityViolation(cause)) {
+            return Problem.builder()
+                .withStatus(Status.BAD_REQUEST)
+                .withDetail("Data integrity violation")
+                .with(MESSAGE_KEY, ErrorConstants.ERR_DATA_INTEGRITY_VIOLATION)
+                .build();
+        }
+<%_ } _%>
+        ProblemBuilder builder = Problem.builder().withStatus(Status.valueOf(status.getCode()));
+        return builder.withDetail(detail(status, cause, request)).build();
+    }
+
+    /**
+     * The detail of an error, which never tells a class of the application or of a library.
+     */
+    private static String detail(HttpStatus status, @Nullable Throwable cause, HttpRequest<?> request) {
+        if (
+            findCause(cause, JacksonException.class) != null ||
+            findCause(cause, JsonSyntaxException.class) != null ||
+            cause instanceof CodecException ||
+            cause instanceof UnsatisfiedBodyRouteException
+        ) {
+            return UNREADABLE;
+        }
+        if (cause instanceof ConversionErrorException conversion) {
+            if (conversion.getArgument().getAnnotationMetadata().hasAnnotation(Body.class)) {
+                return UNREADABLE;
+            }
+            return (
+                "Failed to convert '" +
+                conversion.getArgument().getName() +
+                "' with value: '" +
+                conversion.getConversionError().getOriginalValue().map(Object::toString).orElse("") +
+                "'"
+            );
+        }
+        if (cause instanceof UnsatisfiedRouteException unsatisfied) {
+            return (
+                "Required request parameter '" +
+                unsatisfied.getArgument().getName() +
+                "' for method parameter type " +
+                unsatisfied.getArgument().getType().getSimpleName() +
+                " is not present"
+            );
+        }
+        if (cause instanceof NotAllowedException) {
+            return "Request method '" + request.getMethodName() + "' is not supported";
+        }
+        if (cause instanceof UnsupportedMediaException) {
+            return "Content-Type '" + request.getHeaders().get(HttpHeaders.CONTENT_TYPE) + "' is not supported";
+        }
+        if (cause instanceof NotAcceptableException) {
+            return "No acceptable representation";
+        }
+<%_ if (databaseTypeSql) { _%>
+        if (cause instanceof PersistenceException) {
+            return "Failure during data access";
+        }
+<%_ } _%>
+        if (cause == null || cause instanceof NotFoundException || status == HttpStatus.NOT_FOUND) {
+            return status.getReason();
+        }
+        if (cause instanceof Error || cause.getCause() instanceof Error) {
+            return UNEXPECTED;
+        }
+        String message =
+            cause instanceof HttpStatusException || cause.getCause() == null ? cause.getMessage() : cause.getCause().getMessage();
+        if (message == null) {
+            return status.getCode() >= 500 ? UNEXPECTED : status.getReason();
+        }
+        return QUALIFIED_CLASS_NAME.matcher(message).find() ? UNEXPECTED : message;
+    }
+
+<%_ if (databaseTypeSql) { _%>
+    /**
+     * A value the database refuses: a duplicate of a unique value, a reference to a record that does not exist or
+     * that another record still uses, a value longer than its column.
+     */
+    private static boolean isDataIntegrityViolation(@Nullable Throwable err) {
+        for (Throwable cause = err; cause != null; cause = cause.getCause()) {
+            if (
+                cause instanceof org.hibernate.exception.ConstraintViolationException ||
+                cause instanceof DataException ||
+                cause instanceof TransientObjectException ||
+                cause instanceof PropertyValueException ||
+                cause instanceof EntityNotFoundException
+            ) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+<%_ } _%>
+    @Nullable
+    private static <T extends Throwable> T findCause(@Nullable Throwable err, Class<T> type) {
+        for (Throwable cause = err; cause != null; cause = cause.getCause()) {
+            if (type.isInstance(cause)) {
+                return type.cast(cause);
+            }
+        }
+        return null;
+    }
+
+    private static List<FieldErrorVM> fieldErrors(ConstraintViolationException exception) {
+        List<FieldErrorVM> fieldErrors = new ArrayList<>();
+        for (ConstraintViolation<?> violation : exception.getConstraintViolations()) {
+            fieldErrors.add(fieldError(violation));
+        }
+        return fieldErrors;
+    }
+
+    /**
+     * The error of a field: the name of the validated object, as the clients know it, the path of the field in it,
+     * and the code of the constraint. The object is the argument of the method that was validated, like the body of
+     * the request, or the bean itself when it was validated alone; a parameter with a constraint of its own, like a
+     * path variable, is a field of its controller.
+     */
+    private static FieldErrorVM fieldError(ConstraintViolation<?> violation) {
+        Class<?> objectType = userClass(violation.getRootBeanClass());
+        List<String> field = new ArrayList<>();
+        String parameter = null;
+        for (Path.Node node : violation.getPropertyPath()) {
+            if (node.getKind() == ElementKind.PARAMETER) {
+                parameter = node.getName();
+                int index = node.as(Path.ParameterNode.class).getParameterIndex();
+                Object[] arguments = violation.getExecutableParameters();
+                objectType = arguments != null && index < arguments.length && arguments[index] != null ? arguments[index].getClass() : null;
+            } else if (node.getKind() == ElementKind.PROPERTY || node.getKind() == ElementKind.CONTAINER_ELEMENT) {
+                field.add(node.toString());
+            }
+        }
+        if (parameter != null && (field.isEmpty() || objectType == null)) {
+            objectType = userClass(violation.getRootBeanClass());
+            field.add(0, parameter);
+        }
+        return new FieldErrorVM(
+            NameUtils.decapitalize(objectType.getSimpleName()).replaceFirst("DTO$", ""),
+            String.join(".", field),
+            violation.getMessage(),
+            violation.getConstraintDescriptor().getAnnotation().annotationType().getSimpleName()
+        );
+    }
+
+    /**
+     * The class the application declares, for a class the framework generates from it.
+     */
+    private static Class<?> userClass(Class<?> type) {
+        while (type.getSimpleName().contains("$") && type.getSuperclass() != null && type.getSuperclass() != Object.class) {
+            type = type.getSuperclass();
+        }
+        return type;
+    }
+}

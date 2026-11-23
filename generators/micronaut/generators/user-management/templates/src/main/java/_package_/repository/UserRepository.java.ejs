@@ -1,9 +1,7 @@
-<%_
-const usesCache = cacheProvider !== 'no';
-_%>
-package <%=packageName%>.repository;
+<%_ const usesCache = cacheProvider !== 'no'; _%>
+package <%= packageName %>.repository;
 
-import <%=packageName%>.domain.User;
+import <%= packageName %>.domain.User;
 <%_ if (usesCache) { _%>
 import io.micronaut.cache.annotation.Cacheable;
 <%_ } _%>
@@ -57,9 +55,11 @@ public interface UserRepository extends JpaRepository<User, <%= user.primaryKey.
 <%_ if (usesCache) { _%>
     @Cacheable(cacheNames = USERS_CACHE)
 <%_ } _%>
-    public Optional<User> findOneByLoginIgnoreCaseOrEmail(String login, String email);    
+    public Optional<User> findOneByLoginIgnoreCaseOrEmail(String login, String email);
 
     public Page<User> findByLoginNotEqual(String login, Pageable pageable);
+
+    public Page<User> findAllByActivatedTrue(Pageable pageable);
 
     public void update(@Id <%= user.primaryKey.type %> id, Instant createdDate);
 }

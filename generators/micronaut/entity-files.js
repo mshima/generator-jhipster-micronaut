@@ -39,11 +39,6 @@ export const entityFiles = {
   ],
   service: [
     javaMainPackageTemplatesBlock({
-      condition: generator => generator.jpaMetamodelFiltering,
-      relativePath: '_entityPackage_/',
-      templates: ['service/dto/_entityClass_Criteria.java', 'service/_entityClass_QueryService.java'],
-    }),
-    javaMainPackageTemplatesBlock({
       condition: generator => generator.service === 'serviceImpl',
       relativePath: '_entityPackage_/',
       templates: ['service/_entityClass_Service.java', 'service/impl/_entityClass_ServiceImpl.java'],

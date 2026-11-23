@@ -64,7 +64,7 @@
       },
       "micronaut:bootstrap": {
         "command": false,
-        "priorities": ["loading", "preparing", "default", "preparingEachEntity"],
+        "priorities": ["loading", "preparing", "default", "preparingEachEntity", "preparingEachEntityField"],
         "sbs": true,
         "written": true
       },
@@ -76,7 +76,13 @@
       },
       "micronaut:data-relational": {
         "command": false,
-        "priorities": ["writingEntities"],
+        "priorities": ["writing", "writingEntities"],
+        "sbs": false,
+        "written": true
+      },
+      "micronaut:jwt": {
+        "command": false,
+        "priorities": ["writing"],
         "sbs": false,
         "written": true
       },

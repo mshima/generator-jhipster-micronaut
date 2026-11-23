@@ -1,0 +1,98 @@
+package <%= packageName %>.web.rest;
+
+import com.fasterxml.jackson.annotation.JsonProperty;
+import <%= packageName %>.web.rest.vm.LoginVM;
+import io.micronaut.core.annotation.Introspected;
+import io.micronaut.http.HttpHeaders;
+import io.micronaut.http.HttpRequest;
+import io.micronaut.http.HttpResponse;
+import io.micronaut.http.annotation.Body;
+import io.micronaut.http.annotation.Controller;
+import io.micronaut.http.annotation.Post;
+import io.micronaut.scheduling.TaskExecutors;
+import io.micronaut.scheduling.annotation.ExecuteOn;
+import io.micronaut.security.annotation.Secured;
+import io.micronaut.security.authentication.Authentication;
+import io.micronaut.security.authentication.AuthenticationResponse;
+import io.micronaut.security.authentication.Authenticator;
+import io.micronaut.security.authentication.UsernamePasswordCredentials;
+import io.micronaut.security.rules.SecurityRule;
+import io.micronaut.security.token.generator.AccessTokenConfiguration;
+import io.micronaut.security.token.generator.TokenGenerator;
+import io.reactivex.rxjava3.core.Flowable;
+import jakarta.validation.Valid;
+import org.zalando.problem.Problem;
+import org.zalando.problem.Status;
+
+/**
+ * Controller to authenticate users.
+ */
+@Controller("/api")
+public class UserJWTController<B> {
+
+    /** The validity of the token of a user asking to be remembered: 30 days. */
+    private static final int TOKEN_VALIDITY_IN_SECONDS_FOR_REMEMBER_ME = 2592000;
+
+    private final Authenticator<HttpRequest<B>> authenticator;
+    private final TokenGenerator tokenGenerator;
+    private final AccessTokenConfiguration accessTokenConfiguration;
+
+    public UserJWTController(
+        Authenticator<HttpRequest<B>> authenticator,
+        TokenGenerator tokenGenerator,
+        AccessTokenConfiguration accessTokenConfiguration
+    ) {
+        this.authenticator = authenticator;
+        this.tokenGenerator = tokenGenerator;
+        this.accessTokenConfiguration = accessTokenConfiguration;
+    }
+
+    /**
+     * {@code POST  /authenticate} : authenticate a user by its login or email and its password.
+     *
+     * @param loginVM the credentials.
+     * @param request the HTTP request.
+     * @return the {@link HttpResponse} with status {@code 200 (OK)}, the token in its body and in its {@code Authorization} header.
+     */
+    @Post("/authenticate")
+    @Secured(SecurityRule.IS_ANONYMOUS)
+    @ExecuteOn(TaskExecutors.BLOCKING)
+    public HttpResponse<JWTToken> authorize(@Valid @Body LoginVM loginVM, HttpRequest<B> request) {
+        AuthenticationResponse response = Flowable.fromPublisher(
+            authenticator.authenticate(request, new UsernamePasswordCredentials(loginVM.getUsername(), loginVM.getPassword()))
+        ).blockingFirst();
+        Authentication authentication = response.getAuthentication().orElse(null);
+        if (authentication == null) {
+            throw Problem.builder().withStatus(Status.UNAUTHORIZED).withTitle("Unauthorized").withDetail("Invalid credentials").build();
+        }
+        Integer expiration = Boolean.TRUE.equals(loginVM.isRememberMe())
+            ? TOKEN_VALIDITY_IN_SECONDS_FOR_REMEMBER_ME
+            : accessTokenConfiguration.getExpiration();
+        String jwt = tokenGenerator
+            .generateToken(authentication, expiration)
+            .orElseThrow(() -> new IllegalStateException("The token could not be generated"));
+        return HttpResponse.ok(new JWTToken(jwt)).header(HttpHeaders.AUTHORIZATION, "Bearer " + jwt);
+    }
+
+    /**
+     * Object to return as body in JWT Authentication.
+     */
+    @Introspected
+    public static class JWTToken {
+
+        private String idToken;
+
+        public JWTToken(String idToken) {
+            this.idToken = idToken;
+        }
+
+        @JsonProperty("id_token")
+        public String getIdToken() {
+            return idToken;
+        }
+
+        public void setIdToken(String idToken) {
+            this.idToken = idToken;
+        }
+    }
+}

@@ -1,0 +1,42 @@
+package <%= packageName %>.web.rest;
+
+import <%= packageName %>.security.PathSecurityRule;
+import io.micronaut.core.annotation.Nullable;
+import io.micronaut.http.HttpHeaders;
+import io.micronaut.http.HttpRequest;
+import io.micronaut.http.HttpResponse;
+import io.micronaut.http.annotation.Controller;
+import io.micronaut.http.annotation.Get;
+import io.micronaut.http.server.util.HttpHostResolver;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * The metadata of the application as a protected resource (RFC 9728), which the challenge of a 401 points to.
+ */
+@Controller(PathSecurityRule.PROTECTED_RESOURCE_METADATA)
+public class ProtectedResourceMetadataResource {
+
+    private final HttpHostResolver hostResolver;
+
+    public ProtectedResourceMetadataResource(HttpHostResolver hostResolver) {
+        this.hostResolver = hostResolver;
+    }
+
+    /**
+     * {@code GET  /.well-known/oauth-protected-resource} : the metadata of the application, or of one of its resources.
+     *
+     * @param request the HTTP request.
+     * @param path the path of a resource of the application, when asked for it.
+     * @return the metadata.
+     */
+    @Get("{/path:.*}")
+    public HttpResponse<Map<String, Object>> getMetadata(HttpRequest<?> request, @Nullable String path) {
+        Map<String, Object> metadata = new LinkedHashMap<>();
+        metadata.put("resource", hostResolver.resolve(request) + (path == null || path.isEmpty() ? "" : "/" + path));
+        metadata.put("bearer_methods_supported", List.of("header"));
+        metadata.put("tls_client_certificate_bound_access_tokens", false);
+        return HttpResponse.ok(metadata).header(HttpHeaders.CACHE_CONTROL, "no-cache, no-store, max-age=0, must-revalidate");
+    }
+}

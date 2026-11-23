@@ -1,0 +1,193 @@
+package <%= packageName %>.security;
+
+import io.micronaut.core.annotation.Nullable;
+import io.micronaut.core.async.publisher.Publishers;
+import io.micronaut.core.util.AntPathMatcher;
+import io.micronaut.http.HttpHeaderValues;
+import io.micronaut.http.HttpHeaders;
+import io.micronaut.http.HttpMethod;
+import io.micronaut.http.HttpRequest;
+import io.micronaut.security.annotation.Secured;
+import io.micronaut.security.authentication.Authentication;
+import io.micronaut.security.rules.SecuredAnnotationRule;
+import io.micronaut.security.rules.SecurityRule;
+import io.micronaut.security.rules.SecurityRuleResult;
+import io.micronaut.web.router.RouteAttributes;
+import jakarta.inject.Singleton;
+import java.util.List;
+import org.reactivestreams.Publisher;
+
+/**
+ * The access rules of the application, by path: an ordered list, the first rule that matches a request decides, and
+ * a request no rule matches is refused. They are applied before the routing, whether the route exists or not, so
+ * an anonymous caller cannot tell an existing route from a missing one.
+ * <p>
+ * A route with {@link Secured} that its path rule lets through is then decided by its annotation.
+ */
+@Singleton
+public class PathSecurityRule implements SecurityRule<HttpRequest<?>> {
+
+    /** The attribute of a request refused by its path rule, and not by an annotation of its route. */
+    public static final String REFUSED_BY_PATH = PathSecurityRule.class.getName() + ".refused";
+
+    /** The path of the metadata of the protected resource (RFC 9728), public also with an invalid token. */
+    public static final String PROTECTED_RESOURCE_METADATA = "/.well-known/oauth-protected-resource";
+
+    public static final int ORDER = SecuredAnnotationRule.ORDER - 50;
+
+    private enum Access {
+        PERMIT_ALL,
+        AUTHENTICATED,
+        ADMIN,
+    }
+
+    private record PathRule(@Nullable HttpMethod method, String pattern, Access access) {
+        PathRule(String pattern, Access access) {
+            this(null, pattern, access);
+        }
+    }
+
+    private static final List<PathRule> RULES = List.of(
+<%_ if (authenticationTypeJwt || authenticationTypeOauth2) { _%>
+        new PathRule(HttpMethod.GET, PROTECTED_RESOURCE_METADATA, Access.PERMIT_ALL),
+        new PathRule(HttpMethod.GET, PROTECTED_RESOURCE_METADATA + "/**", Access.PERMIT_ALL),
+<%_ } _%>
+<%_ if (!skipClient) { _%>
+        new PathRule("/", Access.PERMIT_ALL),
+        new PathRule("/index.html", Access.PERMIT_ALL),
+        new PathRule("/*.js", Access.PERMIT_ALL),
+        new PathRule("/*.txt", Access.PERMIT_ALL),
+        new PathRule("/*.json", Access.PERMIT_ALL),
+        new PathRule("/*.map", Access.PERMIT_ALL),
+        new PathRule("/*.css", Access.PERMIT_ALL),
+        new PathRule("/*.ico", Access.PERMIT_ALL),
+        new PathRule("/*.png", Access.PERMIT_ALL),
+        new PathRule("/*.svg", Access.PERMIT_ALL),
+        new PathRule("/*.webapp", Access.PERMIT_ALL),
+        new PathRule("/app/**", Access.PERMIT_ALL),
+        new PathRule("/assets/**", Access.PERMIT_ALL),
+        new PathRule("/content/**", Access.PERMIT_ALL),
+        new PathRule("/i18n/**", Access.PERMIT_ALL),
+        new PathRule("/resources/**", Access.PERMIT_ALL),
+        new PathRule("/static/**", Access.PERMIT_ALL),
+        new PathRule("/swagger-ui/**", Access.PERMIT_ALL),
+<%_ } _%>
+<%_ if (authenticationTypeJwt) { _%>
+  <%_ if (generateUserManagement) { _%>
+        new PathRule(HttpMethod.POST, "/api/authenticate", Access.PERMIT_ALL),
+        new PathRule(HttpMethod.GET, "/api/authenticate", Access.PERMIT_ALL),
+  <%_ } _%>
+<%_ } else { _%>
+        new PathRule("/api/authenticate", Access.PERMIT_ALL),
+<%_ } _%>
+<%_ if (generateUserManagement) { _%>
+  <%_ if (generateUserRegistration) { _%>
+        new PathRule("/api/register", Access.PERMIT_ALL),
+        new PathRule("/api/activate", Access.PERMIT_ALL),
+  <%_ } _%>
+        new PathRule("/api/account/reset-password/init", Access.PERMIT_ALL),
+        new PathRule("/api/account/reset-password/finish", Access.PERMIT_ALL),
+<%_ } _%>
+<%_ if (authenticationTypeOauth2) { _%>
+        new PathRule("/api/auth-info", Access.PERMIT_ALL),
+        new PathRule("/oauth2/**", Access.PERMIT_ALL),
+        new PathRule("/logout", Access.PERMIT_ALL),
+<%_ } else if (authenticationTypeSession) { _%>
+        new PathRule("/api/logout", Access.PERMIT_ALL),
+<%_ } _%>
+        new PathRule("/api/admin/**", Access.ADMIN),
+        new PathRule("/api/**", Access.AUTHENTICATED),
+        new PathRule("/v3/api-docs/**", Access.ADMIN),
+        new PathRule("/management/health", Access.PERMIT_ALL),
+        new PathRule("/management/health/**", Access.PERMIT_ALL),
+        new PathRule("/management/info", Access.PERMIT_ALL),
+        new PathRule("/management/prometheus", Access.PERMIT_ALL),
+        new PathRule("/management/**", Access.ADMIN)
+    );
+
+    private final AntPathMatcher pathMatcher = new AntPathMatcher();
+
+    @Override
+    public int getOrder() {
+        return ORDER;
+    }
+
+    @Override
+    public Publisher<SecurityRuleResult> check(HttpRequest<?> request, @Nullable Authentication authentication) {
+        return Publishers.just(result(request, authentication));
+    }
+
+    private SecurityRuleResult result(HttpRequest<?> request, @Nullable Authentication authentication) {
+        String path = request.getPath();
+<%_ if (authenticationTypeJwt || authenticationTypeOauth2) { _%>
+        if (
+            request.getMethod() == HttpMethod.GET &&
+            (path.equals(PROTECTED_RESOURCE_METADATA) || path.startsWith(PROTECTED_RESOURCE_METADATA + "/"))
+        ) {
+            return SecurityRuleResult.ALLOWED;
+        }
+<%_ } _%>
+        if (authentication == null && hasBearerToken(request)) {
+            // A token that is not valid is refused on every path, also on a public one
+            return refused(request);
+        }
+<%_ if (!skipClient) { _%>
+        if (isClientRoute(request)) {
+            return SecurityRuleResult.ALLOWED;
+        }
+<%_ } _%>
+        for (PathRule rule : RULES) {
+            if ((rule.method() == null || rule.method() == request.getMethod()) && pathMatcher.matches(rule.pattern(), path)) {
+                return switch (rule.access()) {
+                    case PERMIT_ALL -> SecurityRuleResult.ALLOWED;
+                    case AUTHENTICATED -> authentication == null ? refused(request) : allowed(request);
+                    case ADMIN -> authentication == null || !authentication.getRoles().contains(AuthoritiesConstants.ADMIN)
+                        ? refused(request)
+                        : allowed(request);
+                };
+            }
+        }
+        return refused(request);
+    }
+
+    private static SecurityRuleResult allowed(HttpRequest<?> request) {
+        boolean secured = RouteAttributes.getRouteMatch(request)
+            .map(route -> route.getAnnotationMetadata().hasAnnotation(Secured.class))
+            .orElse(false);
+        return secured ? SecurityRuleResult.UNKNOWN : SecurityRuleResult.ALLOWED;
+    }
+
+    private static SecurityRuleResult refused(HttpRequest<?> request) {
+        request.setAttribute(REFUSED_BY_PATH, Boolean.TRUE);
+        return SecurityRuleResult.REJECTED;
+    }
+
+<%_ if (!skipClient) { _%>
+    /**
+     * Whether a request is for a route of the client, which is answered with its {@code index.html}: any path
+     * without a period that is not one of the server.
+     */
+    private static boolean isClientRoute(HttpRequest<?> request) {
+        String path = request.getPath();
+        return (
+            request.getMethod() == HttpMethod.GET &&
+            !path.startsWith("/api") &&
+            !path.startsWith("/management") &&
+            !path.startsWith("/v3/api-docs") &&
+  <%_ if (authenticationTypeOauth2) { _%>
+            !path.startsWith("/oauth2") &&
+            !path.startsWith("/logout") &&
+  <%_ } _%>
+            !path.contains(".")
+        );
+    }
+
+<%_ } _%>
+    /**
+     * Whether a request carries a bearer token, valid or not.
+     */
+    public static boolean hasBearerToken(HttpRequest<?> request) {
+        String authorization = request.getHeaders().get(HttpHeaders.AUTHORIZATION);
+        return authorization != null && authorization.regionMatches(true, 0, HttpHeaderValues.AUTHORIZATION_PREFIX_BEARER + " ", 0, 7);
+    }
+}

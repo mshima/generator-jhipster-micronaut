@@ -19,6 +19,10 @@
 <%_ const beans = [];
     if (viaService) {
         beans.push({class: `${entityClass}Service`, instance: `${entityInstance}Service`});
+        if (isController === true && !readOnly) {
+            // The resource checks that the record it updates exists.
+            beans.push({class: `${entityClass}Repository`, instance: `${entityInstance}Repository`});
+        }
         if (queryService) {
             beans.push({class: `${entityClass}QueryService`, instance: `${entityInstance}QueryService`});
         }
@@ -48,6 +52,14 @@
     }
     if (saveUserSnapshot && (viaService || constructorName.endsWith('Resource'))) {
         beans.push({class: 'UserRepository', instance: 'userRepository'});
+    }
+    if (isController === true) {
+        if (!readOnly) {
+            beans.push({class: 'MergePatch', instance: 'mergePatch'});
+        }
+        if (pagination !== 'no') {
+            beans.push({class: 'HttpHostResolver', instance: 'hostResolver'});
+        }
     }
 _%>
 

@@ -119,6 +119,9 @@ exports[`SubGenerator server of micronaut JHipster blueprint > run > should succ
   "src/main/java/com/mycompany/myapp/config/JHipsterConfigurationEndpoint.java": {
     "stateCleared": "modified",
   },
+  "src/main/java/com/mycompany/myapp/config/JHipsterLoggersEndpoint.java": {
+    "stateCleared": "modified",
+  },
   "src/main/java/com/mycompany/myapp/config/JacksonConfiguration.java": {
     "stateCleared": "modified",
   },
@@ -144,6 +147,9 @@ exports[`SubGenerator server of micronaut JHipster blueprint > run > should succ
     "stateCleared": "modified",
   },
   "src/main/java/com/mycompany/myapp/domain/Authority.java": {
+    "stateCleared": "modified",
+  },
+  "src/main/java/com/mycompany/myapp/domain/NotSortable.java": {
     "stateCleared": "modified",
   },
   "src/main/java/com/mycompany/myapp/domain/User.java": {
@@ -182,6 +188,12 @@ exports[`SubGenerator server of micronaut JHipster blueprint > run > should succ
   "src/main/java/com/mycompany/myapp/security/PasswordEncoder.java": {
     "stateCleared": "modified",
   },
+  "src/main/java/com/mycompany/myapp/security/PathSecurityRule.java": {
+    "stateCleared": "modified",
+  },
+  "src/main/java/com/mycompany/myapp/security/RequestFirewallFilter.java": {
+    "stateCleared": "modified",
+  },
   "src/main/java/com/mycompany/myapp/security/SecurityHeaderFilter.java": {
     "stateCleared": "modified",
   },
@@ -194,6 +206,12 @@ exports[`SubGenerator server of micronaut JHipster blueprint > run > should succ
   "src/main/java/com/mycompany/myapp/security/package-info.java": {
     "stateCleared": "modified",
   },
+  "src/main/java/com/mycompany/myapp/service/EmailAlreadyUsedException.java": {
+    "stateCleared": "modified",
+  },
+  "src/main/java/com/mycompany/myapp/service/InvalidPasswordException.java": {
+    "stateCleared": "modified",
+  },
   "src/main/java/com/mycompany/myapp/service/MailSenderFactory.java": {
     "stateCleared": "modified",
   },
@@ -201,6 +219,9 @@ exports[`SubGenerator server of micronaut JHipster blueprint > run > should succ
     "stateCleared": "modified",
   },
   "src/main/java/com/mycompany/myapp/service/UserService.java": {
+    "stateCleared": "modified",
+  },
+  "src/main/java/com/mycompany/myapp/service/UsernameAlreadyUsedException.java": {
     "stateCleared": "modified",
   },
   "src/main/java/com/mycompany/myapp/service/dto/AdminUserDTO.java": {
@@ -236,6 +257,12 @@ exports[`SubGenerator server of micronaut JHipster blueprint > run > should succ
   "src/main/java/com/mycompany/myapp/util/JHipsterProperties.java": {
     "stateCleared": "modified",
   },
+  "src/main/java/com/mycompany/myapp/util/MergePatch.java": {
+    "stateCleared": "modified",
+  },
+  "src/main/java/com/mycompany/myapp/util/PageableRequestBinder.java": {
+    "stateCleared": "modified",
+  },
   "src/main/java/com/mycompany/myapp/util/PaginationUtil.java": {
     "stateCleared": "modified",
   },
@@ -245,13 +272,25 @@ exports[`SubGenerator server of micronaut JHipster blueprint > run > should succ
   "src/main/java/com/mycompany/myapp/web/rest/AccountResource.java": {
     "stateCleared": "modified",
   },
+  "src/main/java/com/mycompany/myapp/web/rest/AuthorityResource.java": {
+    "stateCleared": "modified",
+  },
   "src/main/java/com/mycompany/myapp/web/rest/ClientForwardController.java": {
+    "stateCleared": "modified",
+  },
+  "src/main/java/com/mycompany/myapp/web/rest/ProtectedResourceMetadataResource.java": {
     "stateCleared": "modified",
   },
   "src/main/java/com/mycompany/myapp/web/rest/PublicUserResource.java": {
     "stateCleared": "modified",
   },
+  "src/main/java/com/mycompany/myapp/web/rest/SortValidator.java": {
+    "stateCleared": "modified",
+  },
   "src/main/java/com/mycompany/myapp/web/rest/SwaggerResource.java": {
+    "stateCleared": "modified",
+  },
+  "src/main/java/com/mycompany/myapp/web/rest/UserJWTController.java": {
     "stateCleared": "modified",
   },
   "src/main/java/com/mycompany/myapp/web/rest/UserResource.java": {
@@ -281,16 +320,16 @@ exports[`SubGenerator server of micronaut JHipster blueprint > run > should succ
   "src/main/java/com/mycompany/myapp/web/rest/errors/handlers/AbstractThrowableProblemHandler.java": {
     "stateCleared": "modified",
   },
-  "src/main/java/com/mycompany/myapp/web/rest/errors/handlers/ConstraintViolationExceptionHandler.java": {
+  "src/main/java/com/mycompany/myapp/web/rest/errors/handlers/OptionsHandler.java": {
+    "stateCleared": "modified",
+  },
+  "src/main/java/com/mycompany/myapp/web/rest/errors/handlers/ProblemErrorResponseProcessor.java": {
     "stateCleared": "modified",
   },
   "src/main/java/com/mycompany/myapp/web/rest/errors/handlers/ProblemHandler.java": {
     "stateCleared": "modified",
   },
   "src/main/java/com/mycompany/myapp/web/rest/errors/handlers/ProblemRejectionHandler.java": {
-    "stateCleared": "modified",
-  },
-  "src/main/java/com/mycompany/myapp/web/rest/errors/handlers/UnsatisfiedRouteExceptionHandler.java": {
     "stateCleared": "modified",
   },
   "src/main/java/com/mycompany/myapp/web/rest/errors/handlers/package-info.java": {

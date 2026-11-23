@@ -1,0 +1,53 @@
+package <%= packageName %>.security;
+
+import io.micronaut.core.order.Ordered;
+import io.micronaut.http.HttpHeaders;
+import io.micronaut.http.HttpMethod;
+import io.micronaut.http.HttpRequest;
+import io.micronaut.http.HttpStatus;
+import io.micronaut.http.annotation.RequestFilter;
+import io.micronaut.http.annotation.ServerFilter;
+import io.micronaut.http.exceptions.HttpStatusException;
+import io.micronaut.http.filter.ServerFilterPhase;
+import io.micronaut.http.server.exceptions.UnsupportedMediaException;
+import io.micronaut.security.authentication.AuthorizationException;
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * Refuses, before the security rules and the routing, a request no route should get: a path that is not in its
+ * normal form (an empty segment, a path parameter, an encoded percent, period or backslash), which the path rules
+ * could read in a way and the router in another, the method TRACE, and a body with a content type that is not one.
+ * <p>
+ * The refusal of a path is the one of a caller that is not authenticated, whatever its token.
+ */
+@ServerFilter(ServerFilter.MATCH_ALL_PATTERN)
+public class RequestFirewallFilter implements Ordered {
+
+    /** The attribute of a request this filter refuses. */
+    public static final String REFUSED = RequestFirewallFilter.class.getName() + ".refused";
+
+    private static final List<String> REFUSED_IN_PATH = List.of("//", ";", "\\", "%25", "%2e", "%3b", "%5c");
+    private static final List<String> NOT_A_PATH = List.of("%2f", "%00");
+
+    @Override
+    public int getOrder() {
+        return ServerFilterPhase.SECURITY.before();
+    }
+
+    @RequestFilter
+    public void filter(HttpRequest<?> request) {
+        String path = request.getPath().toLowerCase(Locale.ROOT);
+        if (NOT_A_PATH.stream().anyMatch(path::contains)) {
+            throw new HttpStatusException(HttpStatus.BAD_REQUEST, HttpStatus.BAD_REQUEST.getReason());
+        }
+        if (request.getMethod() == HttpMethod.TRACE || REFUSED_IN_PATH.stream().anyMatch(path::contains)) {
+            request.setAttribute(REFUSED, Boolean.TRUE);
+            throw new AuthorizationException(null);
+        }
+        String contentType = request.getHeaders().get(HttpHeaders.CONTENT_TYPE);
+        if (contentType != null && request.getContentLength() > 0 && request.getContentType().isEmpty()) {
+            throw new UnsupportedMediaException(contentType, List.of());
+        }
+    }
+}

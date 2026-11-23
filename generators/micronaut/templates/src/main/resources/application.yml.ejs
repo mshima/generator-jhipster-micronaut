@@ -20,11 +20,13 @@ micronaut:
     instance:
       id: ${random.shortuuid}
 <%_ } _%>
+<%_ if (!skipClient) { _%>
   router:
     static-resources:
       client:
         paths: classpath:static
         mapping: /**
+<%_ } _%>
   metrics:
     export:
       # Prometheus is the default metrics backend
@@ -53,22 +55,22 @@ micronaut:
 <%_ if (authenticationTypeJwt) { _%>
     authentication: bearer
 <%_ } else if (authenticationTypeOauth2) { _%>
-    <%_ if (applicationTypeMicroservice) { _%>
+  <%_ if (applicationTypeMicroservice) { _%>
     authentication: idtoken
-    <%_ } else { _%>
+  <%_ } else { _%>
     authentication: cookie
-    <%_ } _%>
+  <%_ } _%>
     oauth2:
       enabled: true
       clients:
         oidc:
-          <%_ if (applicationTypeMicroservice) { _%>
+  <%_ if (applicationTypeMicroservice) { _%>
           client-secret: internal
           client-id: internal
-          <%_ } else { _%>
+  <%_ } else { _%>
           client-secret: web_app
           client-id: web_app
-          <%_ } _%>
+  <%_ } _%>
           openid:
             issuer: http://localhost:9080/realms/jhipster
       login-uri: /oauth2/authorization{/provider}
@@ -76,67 +78,29 @@ micronaut:
 <%_ } _%>
     endpoints:
       login:
+<%_ if (authenticationTypeJwt) { _%>
+        enabled: false
+<%_ } else { _%>
         enabled: true
         path: /api/authenticate
+<%_ } _%>
 <%_ if (authenticationTypeOauth2) { _%>
       logout:
         enabled: true
         get-allowed: true
+<%_ } else if (authenticationTypeJwt) { _%>
+      logout:
+        enabled: false
 <%_ } else { _%>
       logout:
         enabled: true
         path: /api/logout
 <%_ } _%>
-    intercept-url-map:
-      - pattern: /
-        access: isAnonymous()
-      - pattern: /*.css
-        access: isAnonymous()
-      - pattern: /*.js
-        access: isAnonymous()
-      - pattern: /*.png
-        access: isAnonymous()
-      - pattern: /*.svg
-        access: isAnonymous()
-      - pattern: /manifest.webapp
-        access: isAnonymous()
-      - pattern: /app/**/*.*
-        access: isAnonymous()
-      - pattern: /assets/**
-        access: isAnonymous()
-      - pattern: /i18n/**
-        access: isAnonymous()
-      - pattern: /content/**
-        access: isAnonymous()
-      - pattern: /swagger-ui/index.html
-        access: isAnonymous()
-      - pattern: /favicon.ico
-        access: isAnonymous()
-      - pattern: /test/**
-        access: isAnonymous()
-      - pattern: /api/register
-        access: isAnonymous()
-      - pattern: /api/activate
-        access: isAnonymous()
-      - pattern: /api/account/reset-password/init
-        access: isAnonymous()
-      - pattern: /api/account/reset-password/finish
-        access: isAnonymous()
-      - pattern: /api/**
-        access: isAuthenticated()
-      - pattern: /management/health
-        access: isAnonymous()
-      - pattern: /management/info
-        access: isAnonymous()
-      - pattern: /management/prometheus
-        access: isAnonymous()
-      - pattern: /management/**
-        access: ROLE_ADMIN
-      - pattern: /api/test-cors/
-        access: isAnonymous()
-      - pattern: /test/test-cors/
-        access: isAnonymous()  
 
+  data:
+    pageable:
+      default-page-size: 20
+      max-page-size: 2000
   executors:
     scheduled:
       type: scheduled
@@ -157,6 +121,9 @@ micronaut:
     #       exposed-headers: "Authorization,Link,X-Total-Count"
     #       allow-credentials: true
     #       max-age: 1800
+jackson:
+  # A property without a value is answered as null, not left out
+  serialization-inclusion: ALWAYS
 endpoints:
   all:
     path: /management
@@ -167,6 +134,17 @@ endpoints:
       enabled: false
   loggers:
     enabled: true
+  env:
+    enabled: true
+  # Endpoints the administration screens do not use
+  beans:
+    enabled: false
+  metrics:
+    enabled: false
+  refresh:
+    enabled: false
+  routes:
+    enabled: false
 jmx:
   register-endpoints: false
 
@@ -177,7 +155,7 @@ jpa:
         jdbc:
           time_zone: UTC
         ddl-auto: none
-        physical_naming_strategy: <%=packageName%>.config.SnakeCasePhysicalNamingStrategy
+        physical_naming_strategy: <%= packageName %>.config.SnakeCasePhysicalNamingStrategy
 
 <%_ if (serviceDiscoveryType === 'consul') { _%>
 consul:
@@ -216,7 +194,7 @@ info:
 
 jhipster:
   clientApp:
-    name: '<%= baseName %>App'
+    name: '<%= skipClient ? camelizedBaseName : (locals.frontendAppName ?? camelizedBaseName) %>'
   mail:
     from: <%= baseName %>@localhost
   swagger:

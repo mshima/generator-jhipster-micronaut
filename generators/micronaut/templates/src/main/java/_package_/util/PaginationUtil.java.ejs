@@ -1,41 +1,58 @@
-package <%=packageName%>.util;
+package <%= packageName %>.util;
 
 import io.micronaut.data.model.Page;
+import io.micronaut.http.HttpRequest;
 import io.micronaut.http.MutableHttpHeaders;
-import io.micronaut.http.uri.UriBuilder;
+import java.util.StringJoiner;
 
-import java.text.MessageFormat;
 
+/**
+ * The headers of a page: {@code X-Total-Count} and {@code Link} (RFC 8288), with the absolute URLs of the next, the
+ * previous, the last and the first page, which keep the other parameters of the request.
+ */
 public final class PaginationUtil {
 
     private static final String HEADER_X_TOTAL_COUNT = "X-Total-Count";
-    private static final String HEADER_LINK_FORMAT = "<{0}>; rel=\"{1}\"";
 
     private PaginationUtil() {
     }
 
-    public static <T> void generatePaginationHttpHeaders(MutableHttpHeaders headers, UriBuilder uriBuilder, Page<T> page) {
+    /**
+     * @param headers the headers of the response.
+     * @param baseUrl the origin of the application as the caller sees it, like {@code http://localhost:8080}.
+     * @param request the request of the page.
+     * @param page the page.
+     */
+    public static <T> void generatePaginationHttpHeaders(MutableHttpHeaders headers, String baseUrl, HttpRequest<?> request, Page<T> page) {
         headers.add(HEADER_X_TOTAL_COUNT, Long.toString(page.getTotalSize()));
         int pageNumber = page.getPageNumber();
         int pageSize = page.getSize();
-        StringBuilder link = new StringBuilder();
-        if (pageNumber < page.getTotalPages() - 1) {
-            link.append(prepareLink(uriBuilder, pageNumber + 1, pageSize, "next")).append(",");
+        int lastPage = Math.max(page.getTotalPages() - 1, 0);
+        StringJoiner link = new StringJoiner(",");
+        if (pageNumber < lastPage) {
+            link.add(prepareLink(baseUrl, request, pageNumber + 1, pageSize, "next"));
         }
-
         if (pageNumber > 0) {
-            link.append(prepareLink(uriBuilder, pageNumber - 1, pageSize, "prev")).append(",");
+            link.add(prepareLink(baseUrl, request, pageNumber - 1, pageSize, "prev"));
         }
-
-        link.append(prepareLink(uriBuilder, page.getTotalPages() - 1, pageSize, "last")).append(",").append(prepareLink(uriBuilder, 0, pageSize, "first"));
+        link.add(prepareLink(baseUrl, request, lastPage, pageSize, "last"));
+        link.add(prepareLink(baseUrl, request, 0, pageSize, "first"));
         headers.add("Link", link.toString());
     }
 
-    private static String prepareLink(UriBuilder uriBuilder, int pageNumber, int pageSize, String relType) {
-        return MessageFormat.format(HEADER_LINK_FORMAT, preparePageUri(uriBuilder, pageNumber, pageSize), relType);
-    }
-
-    private static String preparePageUri(UriBuilder uriBuilder, int pageNumber, int pageSize) {
-       return uriBuilder.queryParam("page", pageNumber).queryParam("size", pageSize).build().toString();
+    private static String prepareLink(String baseUrl, HttpRequest<?> request, int pageNumber, int pageSize, String relType) {
+        StringJoiner query = new StringJoiner("&");
+        String rawQuery = request.getUri().getRawQuery();
+        if (rawQuery != null) {
+            for (String parameter : rawQuery.split("&")) {
+                String name = parameter.contains("=") ? parameter.substring(0, parameter.indexOf('=')) : parameter;
+                if (!parameter.isEmpty() && !"page".equals(name) && !"size".equals(name)) {
+                    query.add(parameter);
+                }
+            }
+        }
+        query.add("page=" + pageNumber).add("size=" + pageSize);
+        String uri = baseUrl + request.getPath() + "?" + query.toString().replace(",", "%2C").replace(";", "%3B");
+        return "<" + uri + ">; rel=\"" + relType + "\"";
     }
 }

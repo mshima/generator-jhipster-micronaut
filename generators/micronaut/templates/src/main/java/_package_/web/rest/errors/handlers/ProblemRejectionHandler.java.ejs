@@ -1,27 +1,117 @@
-package <%=packageName%>.web.rest.errors.handlers;
+package <%= packageName %>.web.rest.errors.handlers;
 
+import <%= packageName %>.security.PathSecurityRule;
+<%_ if (authenticationTypeJwt || authenticationTypeOauth2) { _%>
+import <%= packageName %>.security.RequestFirewallFilter;
+import com.nimbusds.jwt.SignedJWT;
+<%_ } _%>
 import io.micronaut.context.annotation.Replaces;
+import io.micronaut.http.HttpHeaders;
 import io.micronaut.http.HttpRequest;
+import io.micronaut.http.HttpResponse;
+import io.micronaut.http.HttpStatus;
 import io.micronaut.http.MutableHttpResponse;
 import io.micronaut.http.server.exceptions.ExceptionHandler;
+<%_ if (authenticationTypeJwt || authenticationTypeOauth2) { _%>
+import io.micronaut.http.server.util.HttpHostResolver;
+<%_ } _%>
 import io.micronaut.security.authentication.AuthorizationException;
 import io.micronaut.security.authentication.DefaultAuthorizationExceptionHandler;
+<%_ if (authenticationTypeJwt || authenticationTypeOauth2) { _%>
+import io.micronaut.security.token.jwt.signature.SignatureConfiguration;
+<%_ } _%>
+import jakarta.inject.Singleton;
+<%_ if (authenticationTypeJwt || authenticationTypeOauth2) { _%>
+import java.util.Collection;
+import java.util.Date;
+<%_ } _%>
 import org.zalando.problem.Problem;
 import org.zalando.problem.Status;
 
-import jakarta.inject.Singleton;
-
+/**
+<%_ if (authenticationTypeJwt || authenticationTypeOauth2) { _%>
+ * The response to a request the security refuses.
+ * <p>
+ * Without a valid token: 401, no body, and the challenge of a bearer token (RFC 6750) with the metadata of the
+ * protected resource (RFC 9728). Refused by the path rules to an authenticated user: 403, no body, and the
+ * challenge. Refused by the annotation of a route: 403 as a problem.
+<%_ } else { _%>
+ * The response to a request the security refuses.
+ * <p>
+ * Without an authenticated user: 401, no body. Refused by the path rules to an authenticated user: 403, no body.
+ * Refused by the annotation of a route: 403 as a problem.
+<%_ } _%>
+ */
 @Singleton
 @Replaces(DefaultAuthorizationExceptionHandler.class)
 public class ProblemRejectionHandler extends ProblemHandler implements ExceptionHandler<AuthorizationException, MutableHttpResponse<?>> {
 
+<%_ if (authenticationTypeJwt || authenticationTypeOauth2) { _%>
+    private static final String ERROR_URI = "error_uri=\"https://tools.ietf.org/html/rfc6750#section-3.1\"";
+
+    private final HttpHostResolver hostResolver;
+    private final Collection<SignatureConfiguration> signatures;
+
+    public ProblemRejectionHandler(HttpHostResolver hostResolver, Collection<SignatureConfiguration> signatures) {
+        this.hostResolver = hostResolver;
+        this.signatures = signatures;
+    }
+
+<%_ } _%>
     @Override
     public MutableHttpResponse<?> handle(HttpRequest request, AuthorizationException exception) {
-        Problem problem = Problem.builder()
-            .withType(request.getUri())
-            .withStatus(Status.UNAUTHORIZED)
-            .build();
-
+        if (!exception.isForbidden()) {
+<%_ if (!(authenticationTypeJwt || authenticationTypeOauth2)) { _%>
+            return HttpResponse.status(HttpStatus.UNAUTHORIZED);
+        }
+        if (request.getAttribute(PathSecurityRule.REFUSED_BY_PATH).isPresent()) {
+            return HttpResponse.status(HttpStatus.FORBIDDEN);
+        }
+<%_ } else { _%>
+            String challenge = "Bearer ";
+            if (PathSecurityRule.hasBearerToken(request) && request.getAttribute(RequestFirewallFilter.REFUSED).isEmpty()) {
+                challenge +=
+                    "error=\"invalid_token\", error_description=\"" +
+                    (isExpired(request) ? "The access token expired" : "The access token is invalid") +
+                    "\", " +
+                    ERROR_URI +
+                    ", ";
+            }
+            challenge += "resource_metadata=\"" + hostResolver.resolve(request) + PathSecurityRule.PROTECTED_RESOURCE_METADATA + "\"";
+            return HttpResponse.status(HttpStatus.UNAUTHORIZED).header(HttpHeaders.WWW_AUTHENTICATE, challenge);
+        }
+        if (request.getAttribute(PathSecurityRule.REFUSED_BY_PATH).isPresent()) {
+            return HttpResponse.status(HttpStatus.FORBIDDEN).header(
+                HttpHeaders.WWW_AUTHENTICATE,
+                "Bearer error=\"insufficient_scope\", error_description=\"The request requires higher privileges than provided by the access token.\", " +
+                    ERROR_URI
+            );
+        }
+<%_ } _%>
+        Problem problem = Problem.builder().withStatus(Status.FORBIDDEN).withDetail("Access Denied").build();
         return create(problem, request, exception);
     }
+<%_ if (authenticationTypeJwt || authenticationTypeOauth2) { _%>
+
+    /**
+     * Whether the token of a request is one of the application, by its signature, that expired.
+     */
+    private boolean isExpired(HttpRequest<?> request) {
+        try {
+            SignedJWT jwt = SignedJWT.parse(request.getHeaders().get(HttpHeaders.AUTHORIZATION).substring(7).trim());
+            Date expiration = jwt.getJWTClaimsSet().getExpirationTime();
+            if (expiration == null || !expiration.before(new Date())) {
+                return false;
+            }
+            for (SignatureConfiguration signature : signatures) {
+                if (signature.supports(jwt.getHeader().getAlgorithm()) && signature.verify(jwt)) {
+                    return true;
+                }
+            }
+        } catch (Exception e) {
+            // Not a token of the application
+        }
+        return false;
+    }
+<%_ } _%>
 }

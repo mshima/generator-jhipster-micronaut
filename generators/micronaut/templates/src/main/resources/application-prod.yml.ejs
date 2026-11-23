@@ -9,14 +9,13 @@
 # More information on JHipster configuration properties:
 # https://www.jhipster.tech/common-application-properties/
 # ===================================================================
-<%_
-const { sqlDb } = MN_CONSTANTS;
-const dbInfo = sqlDb[prodDatabaseType];
+<%_ const { sqlDb } = MN_CONSTANTS;
+    const dbInfo = sqlDb[prodDatabaseType];
 _%>
 logger:
   levels:
     ROOT: INFO
-    <%=packageName%>: INFO
+    <%= packageName %>: INFO
     io.github.jhipster: INFO
 <%_ if (serviceDiscoveryType === 'eureka') { _%>
 
@@ -27,37 +26,33 @@ eureka:
     defaultZone: http://admin:${jhipster.registry.password}@localhost:8761/eureka/
 <%_ } _%>
 
-management:
-  metrics:
-    export:
-      prometheus:
-        enabled: false
+endpoints:
+  prometheus:
+    enabled: false
 
 <%_ if (databaseTypeSql) { _%>
-<%_
-    const dbUrlConfig = {
-      databaseName: baseName,
-      hostname: 'localhost'
-    };
+  <%_ const dbUrlConfig = {
+        databaseName: baseName,
+        hostname: 'localhost'
+      };
 
-    let dbUser = 'root';
-    let dbPass = '';
+      let dbUser = 'root';
+      let dbPass = '';
 
-    if (prodDatabaseType === 'postgresql') {
-      dbUser = baseName;
-    }
-    if (prodDatabaseType === 'mariadb') {
+      if (prodDatabaseType === 'postgresql') {
+        dbUser = baseName;
+      }
+      if (prodDatabaseType === 'mariadb') {
         dbPass = 'password';
-    }
-
-_%>
+      }
+  _%>
 datasources:
   default:
     type: com.zaxxer.hikari.HikariDataSource
-    url: ${JDBC_URL:`<%-prodJdbcUrl%>`}
-    username: "<%=dbUser%>"
-    password: "<%=dbPass%>"
-    driverClassName: "<%=dbInfo.driver%>"
+    url: ${JDBC_URL:`<%- prodJdbcUrl %>`}
+    username: "<%= dbUser %>"
+    password: "<%= dbPass %>"
+    driverClassName: "<%= dbInfo.driver %>"
     autoCommit: false
     hikari:
       poolName: Hikari
@@ -166,15 +161,15 @@ jhipster:
     caffeine: # Caffeine configuration
         time-to-live-seconds: 3600 # By default objects stay 1 hour in the cache. This sets expireAfterWrite in Caffeine (https://github.com/ben-manes/caffeine/wiki/Eviction#time-based)
         max-entries: 1000 # Number of objects in each cache entry
-    <%_ } _%>
-    <%_ if (cacheProvider === 'redis') { _%>
+  <%_ } _%>
+  <%_ if (cacheProvider === 'redis') { _%>
       redis: # Redis configuration
           expiration: 3600 # By default objects stay 1 hour (in seconds) in the cache
           server: redis://localhost:6379
           cluster: false
           # server: redis://localhost:6379,redis://localhost:16379,redis://localhost:26379
           # cluster: true
-      <%_ } _%>
+  <%_ } _%>
 <%_ } _%>
   mail: # specific JHipster mail property, for standard properties see MailProperties
     from: <%= baseName %>@localhost

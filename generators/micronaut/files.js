@@ -83,6 +83,7 @@ export const serverFiles = {
         'config/JacksonConfiguration.java',
         'config/ProblemModule.java',
         'config/JHipsterConfigurationEndpoint.java',
+        'config/JHipsterLoggersEndpoint.java',
         'config/LoggingConfiguration.java',
         'config/MessagesBundleMessageSource.java',
         'config/SnakeCasePhysicalNamingStrategy.java',
@@ -104,6 +105,8 @@ export const serverFiles = {
       templates: [
         'security/AuthoritiesConstants.java',
         'security/NotAuthenticatedResponse.java',
+        'security/PathSecurityRule.java',
+        'security/RequestFirewallFilter.java',
         'security/SecurityUtils.java',
         'security/SecurityHeaderFilter.java',
       ],
@@ -116,7 +119,18 @@ export const serverFiles = {
   ],
   serverJavaUtil: [
     javaMainPackageTemplatesBlock({
-      templates: ['util/HeaderUtil.java', 'util/JHipsterProperties.java', 'util/PaginationUtil.java'],
+      templates: [
+        'util/HeaderUtil.java',
+        'util/JHipsterProperties.java',
+        'util/MergePatch.java',
+        'util/PageableRequestBinder.java',
+        'util/PaginationUtil.java',
+      ],
+    }),
+    javaMainPackageTemplatesBlock({
+      // The criteria of the entities with filter are read from the parameters of the request.
+      condition: generator => generator.anyEntityJpaMetamodelFiltering,
+      templates: ['util/QueryCriteria.java', 'util/QueryCriteriaBinder.java'],
     }),
   ],
   serverJavaRest: [
@@ -124,18 +138,26 @@ export const serverFiles = {
       templates: [
         // Handlers
         'web/rest/errors/handlers/AbstractThrowableProblemHandler.java',
-        'web/rest/errors/handlers/ConstraintViolationExceptionHandler.java',
+        'web/rest/errors/handlers/OptionsHandler.java',
+        'web/rest/errors/handlers/ProblemErrorResponseProcessor.java',
         'web/rest/errors/handlers/ProblemHandler.java',
         'web/rest/errors/handlers/ProblemRejectionHandler.java',
-        'web/rest/errors/handlers/UnsatisfiedRouteExceptionHandler.java',
         // Errors
         'web/rest/errors/BadRequestAlertException.java',
         'web/rest/errors/ErrorConstants.java',
         'web/rest/errors/FieldErrorVM.java',
+        // Sort
+        'domain/NotSortable.java',
+        'web/rest/SortValidator.java',
       ],
     }),
     javaMainPackageTemplatesBlock({
-      condition: generator => !generator.skipUserManagement || (!generator.skipClient && !generator.reactive),
+      // The challenge of a 401 points to the metadata of the protected resource.
+      condition: generator => generator.authenticationTypeJwt || generator.authenticationTypeOauth2,
+      templates: ['web/rest/ProtectedResourceMetadataResource.java'],
+    }),
+    javaMainPackageTemplatesBlock({
+      condition: generator => !generator.skipClient,
       templates: ['web/rest/ClientForwardController.java'],
     }),
   ],

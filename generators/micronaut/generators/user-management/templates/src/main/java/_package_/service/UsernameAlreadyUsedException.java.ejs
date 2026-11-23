@@ -1,0 +1,27 @@
+package <%= packageName %>.service;
+
+import <%= packageName %>.web.rest.errors.ErrorConstants;
+import java.util.Map;
+import org.zalando.problem.AbstractThrowableProblem;
+import org.zalando.problem.Status;
+
+/**
+ * The refusal of the service, told in the detail of the problem: it is not an alert of a resource, and has no alert
+ * headers.
+ */
+public class UsernameAlreadyUsedException extends AbstractThrowableProblem {
+
+    private static final long serialVersionUID = 1L;
+
+    public UsernameAlreadyUsedException() {
+        super(
+            ErrorConstants.LOGIN_ALREADY_USED_TYPE,
+            null,
+            Status.BAD_REQUEST,
+            "Login name already used!",
+            null,
+            null,
+            Map.of("message", "error.userexists", "params", "userManagement")
+        );
+    }
+}

@@ -1,0 +1,34 @@
+package <%= packageName %>.web.rest.errors.handlers;
+
+import io.micronaut.context.annotation.Replaces;
+import io.micronaut.http.HttpMethod;
+import io.micronaut.http.HttpRequest;
+import io.micronaut.http.HttpResponse;
+import io.micronaut.http.server.exceptions.NotAllowedException;
+import io.micronaut.http.server.exceptions.NotAllowedExceptionHandler;
+import io.micronaut.http.server.exceptions.response.ErrorResponseProcessor;
+import jakarta.inject.Singleton;
+import java.util.TreeSet;
+
+/**
+ * Answers {@code OPTIONS} on a path that has routes with the methods it allows (RFC 9110); any other method that a
+ * path does not allow is the 405 of the framework.
+ */
+@Singleton
+@Replaces(NotAllowedExceptionHandler.class)
+public class OptionsHandler extends NotAllowedExceptionHandler {
+
+    public OptionsHandler(ErrorResponseProcessor<?> responseProcessor) {
+        super(responseProcessor);
+    }
+
+    @Override
+    public HttpResponse<?> handle(HttpRequest request, NotAllowedException exception) {
+        if (request.getMethod() == HttpMethod.OPTIONS) {
+            TreeSet<String> allowed = new TreeSet<>(exception.getAllowedMethods());
+            allowed.add(HttpMethod.OPTIONS.name());
+            return HttpResponse.ok().headers(headers -> headers.allowGeneric(allowed));
+        }
+        return super.handle(request, exception);
+    }
+}

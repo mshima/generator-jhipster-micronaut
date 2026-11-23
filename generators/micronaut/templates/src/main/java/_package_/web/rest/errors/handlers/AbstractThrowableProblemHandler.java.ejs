@@ -1,16 +1,38 @@
-package <%=packageName%>.web.rest.errors.handlers;
+package <%= packageName %>.web.rest.errors.handlers;
 
+import <%= packageName %>.util.HeaderUtil;
+import <%= packageName %>.web.rest.errors.BadRequestAlertException;
+import io.micronaut.context.annotation.Value;
 import io.micronaut.http.HttpRequest;
 import io.micronaut.http.HttpResponse;
+import io.micronaut.http.MutableHttpResponse;
 import io.micronaut.http.server.exceptions.ExceptionHandler;
 import jakarta.inject.Singleton;
-import org.zalando.problem.AbstractThrowableProblem;
+import org.zalando.problem.Problem;
+import org.zalando.problem.ThrowableProblem;
 
+/**
+ * The response of a problem the application throws, with the alert headers of a {@link BadRequestAlertException}.
+ */
 @Singleton
-public class AbstractThrowableProblemHandler extends ProblemHandler implements ExceptionHandler<AbstractThrowableProblem, HttpResponse> {
+public class AbstractThrowableProblemHandler extends ProblemHandler implements ExceptionHandler<ThrowableProblem, HttpResponse<Problem>> {
+
+    @Value("${jhipster.clientApp.name}")
+    private String applicationName;
 
     @Override
-    public HttpResponse handle(HttpRequest request, AbstractThrowableProblem exception) {
-        return create(exception, request, exception);
+    public HttpResponse<Problem> handle(HttpRequest request, ThrowableProblem exception) {
+        MutableHttpResponse<Problem> response = create(exception, request, exception);
+        if (exception instanceof BadRequestAlertException alert) {
+            HeaderUtil.createFailureAlert(
+                response.getHeaders(),
+                applicationName,
+                <%= enableTranslation %>,
+                alert.getEntityName(),
+                alert.getErrorKey(),
+                alert.getDefaultMessage()
+            );
+        }
+        return response;
     }
 }

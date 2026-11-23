@@ -1,0 +1,115 @@
+package <%= packageName %>.service;
+
+<%_ const serviceClassName = `${entityClass}QueryService`;
+    const instanceType = dto === 'mapstruct' ? dtoClass : persistClass;
+    const mapper = `${entityInstance}Mapper`;
+    const repository = `${entityInstance}Repository`;
+    const criteria = `${entityClass}Criteria`;
+    const paginated = pagination !== 'no';
+_%>
+import <%= packageName %>.domain.*; // for static metamodels
+import <%= packageName %>.domain.<%= persistClass %>;
+import <%= packageName %>.repository.<%= entityClass %>Repository;
+import <%= packageName %>.service.criteria.<%= criteria %>;
+<%_ if (dto === 'mapstruct') { _%>
+import <%= packageName %>.service.dto.<%= dtoClass %>;
+import <%= packageName %>.service.mapper.<%= entityClass %>Mapper;
+<%_ } _%>
+<%_ if (paginated) { _%>
+import io.micronaut.data.model.Page;
+import io.micronaut.data.model.Pageable;
+<%_ } _%>
+import io.micronaut.data.repository.jpa.criteria.PredicateSpecification;
+import io.micronaut.data.repository.jpa.criteria.QuerySpecification;
+import io.micronaut.transaction.annotation.ReadOnly;
+import jakarta.inject.Singleton;
+import java.util.ArrayList;
+import java.util.List;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * Service for executing complex queries for {@link <%= persistClass %>} entities in the database.
+ * The main input is a {@link <%= criteria %>} which gets converted to {@link QuerySpecification},
+ * in a way that all the filters must apply.
+ * It returns a {@link <%= paginated ? 'Page' : 'List' %>} of {@link <%= instanceType %>} which fulfills the criteria.
+ */
+@Singleton
+@ReadOnly
+public class <%= serviceClassName %> extends QueryService<<%= persistClass %>> {
+
+    private final Logger log = LoggerFactory.getLogger(<%= serviceClassName %>.class);
+
+    private final <%= entityClass %>Repository <%= repository %>;
+<%_ if (dto === 'mapstruct') { _%>
+
+    private final <%= entityClass %>Mapper <%= mapper %>;
+<%_ } _%>
+
+    public <%= serviceClassName %>(<%= entityClass %>Repository <%= repository %><% if (dto === 'mapstruct') { %>, <%= entityClass %>Mapper <%= mapper %><% } %>) {
+        this.<%= repository %> = <%= repository %>;
+<%_ if (dto === 'mapstruct') { _%>
+        this.<%= mapper %> = <%= mapper %>;
+<%_ } _%>
+    }
+<%_ if (paginated) { _%>
+
+    /**
+     * Return a {@link Page} of {@link <%= instanceType %>} which matches the criteria from the database.
+     * @param criteria The object which holds all the filters, which the entities should match.
+     * @param page The page, which should be returned.
+     * @return the matching entities.
+     */
+    public Page<<%= instanceType %>> findByCriteria(<%= criteria %> criteria, Pageable page) {
+        log.debug("find by criteria : {}, page: {}", criteria, page);
+        return <%= repository %>.findAll(createSpecification(criteria), page)<% if (dto === 'mapstruct') { %>.map(<%= mapper %>::toDto)<% } %>;
+    }
+<%_ } else { _%>
+
+    /**
+     * Return a {@link List} of {@link <%= instanceType %>} which matches the criteria from the database.
+     * @param criteria The object which holds all the filters, which the entities should match.
+     * @return the matching entities.
+     */
+    public List<<%= instanceType %>> findByCriteria(<%= criteria %> criteria) {
+        log.debug("find by criteria : {}", criteria);
+  <%_ if (dto === 'mapstruct') { _%>
+        return <%= mapper %>.toDto(<%= repository %>.findAll(createSpecification(criteria)));
+  <%_ } else { _%>
+        return <%= repository %>.findAll(createSpecification(criteria));
+  <%_ } _%>
+    }
+<%_ } _%>
+
+    /**
+     * Return the number of matching entities in the database.
+     * @param criteria The object which holds all the filters, which the entities should match.
+     * @return the number of matching entities.
+     */
+    public long countByCriteria(<%= criteria %> criteria) {
+        log.debug("count by criteria : {}", criteria);
+        return <%= repository %>.count(createSpecification(criteria));
+    }
+
+    /**
+     * Function to convert {@link <%= criteria %>} to a {@link QuerySpecification}
+     * @param criteria The object which holds all the filters, which the entities should match.
+     * @return the matching {@link QuerySpecification} of the entity.
+     */
+    protected QuerySpecification<<%= persistClass %>> createSpecification(<%= criteria %> criteria) {
+        List<PredicateSpecification<<%= persistClass %>>> filters = new ArrayList<>();
+<%_ for (const field of fields.filter(field => field.filterableField)) { _%>
+        filters.add(<%= field.fieldJavaBuildSpecification %>(criteria.get<%= field.propertyJavaFilterJavaBeanName %>(), <%= persistClass %>_.<%= field.fieldName %>));
+<%_ } _%>
+<%_ for (const relationship of relationships.filter(relationship => relationship.propertyJavaFilterType)) { _%>
+        filters.add(
+            buildReferringEntitySpecification(
+                criteria.get<%= relationship.propertyJavaFilterJavaBeanName %>(),
+                <%= persistClass %>_.<%= relationship.propertyName %>,
+                <%= relationship.otherEntity.persistClass %>_.<%= relationship.otherEntity.primaryKey.name %>
+            )
+        );
+<%_ } _%>
+        return createSpecification(criteria.getDistinct(), filters);
+    }
+}

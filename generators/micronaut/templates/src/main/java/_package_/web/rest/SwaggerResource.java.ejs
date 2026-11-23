@@ -1,5 +1,6 @@
-package <%=packageName%>.web.rest;
+package <%= packageName %>.web.rest;
 
+import io.micronaut.context.annotation.Requires;
 import io.micronaut.http.annotation.Controller;
 import io.micronaut.http.annotation.Get;
 
@@ -7,22 +8,30 @@ import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URL;
+import java.util.Optional;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.dataformat.yaml.YAMLMapper;
 
+/**
+ * The OpenAPI document of the application, in the environments that publish it: {@code dev} and {@code api-docs}.
+ */
 @Controller("/v3/api-docs")
+@Requires(env = { "dev", "api-docs" })
 public class SwaggerResource {
 
     private final ObjectMapper jsonMapper = new JsonMapper();
     private final ObjectMapper yamlMapper = new YAMLMapper();
 
     @Get
-    public String getJsonSwagger() throws IOException {
-        URL resourceAsStream = this.getClass().getResource("/META-INF/swagger/openapi.yml");
-        try (InputStream inputStream = resourceAsStream.openStream()) {
+    public Optional<String> getJsonSwagger() throws IOException {
+        URL resource = this.getClass().getResource("/META-INF/swagger/openapi.yml");
+        if (resource == null) {
+            return Optional.empty();
+        }
+        try (InputStream inputStream = resource.openStream()) {
             Object obj = yamlMapper.readValue(inputStream, Object.class);
-            return jsonMapper.writeValueAsString(obj);
+            return Optional.of(jsonMapper.writeValueAsString(obj));
         }
     }
 }

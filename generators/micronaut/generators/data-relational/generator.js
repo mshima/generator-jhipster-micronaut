@@ -3,7 +3,7 @@ import { javaMainPackageTemplatesBlock } from 'generator-jhipster/generators/jav
 
 /**
  * The persistence of the entities in a SQL database: the sections of the class of each entity, partials of
- * generator-jhipster, and its repository.
+ * generator-jhipster, its repository, and the queries of an entity with filter by its criteria.
  */
 const entityFiles = {
   domain: [
@@ -24,6 +24,13 @@ const entityFiles = {
       templates: ['repository/_entityClass_Repository.java'],
     }),
   ],
+  filtering: [
+    javaMainPackageTemplatesBlock({
+      condition: data => data.jpaMetamodelFiltering,
+      relativePath: '_entityPackage_/',
+      templates: ['service/criteria/_entityClass_Criteria.java', 'service/_entityClass_QueryService.java'],
+    }),
+  ],
 };
 
 export default class extends BaseApplicationGenerator {
@@ -41,6 +48,23 @@ export default class extends BaseApplicationGenerator {
     );
     await this.dependsOnJHipster('jhipster-micronaut:micronaut:bootstrap');
     await this.dependsOnBootstrap('java');
+  }
+
+  get [BaseApplicationGenerator.WRITING]() {
+    return this.asWritingTaskGroup({
+      async writeFilteringFiles({ application }) {
+        await this.writeFiles({
+          blocks: [
+            javaMainPackageTemplatesBlock({
+              // The base of the query service of each entity with filter.
+              condition: data => data.anyEntityJpaMetamodelFiltering,
+              templates: ['service/QueryService.java'],
+            }),
+          ],
+          context: application,
+        });
+      },
+    });
   }
 
   get [BaseApplicationGenerator.WRITING_ENTITIES]() {

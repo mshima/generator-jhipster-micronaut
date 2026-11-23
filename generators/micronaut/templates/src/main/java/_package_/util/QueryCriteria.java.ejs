@@ -1,0 +1,20 @@
+package <%= packageName %>.util;
+
+import io.micronaut.core.bind.annotation.Bindable;
+import java.lang.annotation.Documented;
+import java.lang.annotation.ElementType;
+import java.lang.annotation.Retention;
+import java.lang.annotation.RetentionPolicy;
+import java.lang.annotation.Target;
+
+/**
+ * Marks the criteria of a query, read from the parameters of the request by {@link QueryCriteriaBinder}:
+ * {@code <filter>.<operation>=<value>}, like {@code name.contains=an} or {@code age.in=30,31}, and the properties of
+ * the criteria themselves, like {@code distinct=true}.
+ */
+@Documented
+@Retention(RetentionPolicy.RUNTIME)
+@Target(ElementType.PARAMETER)
+@Bindable
+public @interface QueryCriteria {
+}

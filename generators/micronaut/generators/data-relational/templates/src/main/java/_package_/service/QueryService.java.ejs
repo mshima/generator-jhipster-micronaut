@@ -1,0 +1,174 @@
+package <%= packageName %>.service;
+
+import io.micronaut.data.repository.jpa.criteria.PredicateSpecification;
+import io.micronaut.data.repository.jpa.criteria.QuerySpecification;
+import jakarta.persistence.criteria.CriteriaBuilder;
+import jakarta.persistence.criteria.Expression;
+import jakarta.persistence.criteria.Predicate;
+<%_ if (anyEntityFiltersCollectionRelationship) { _%>
+import jakarta.persistence.metamodel.SetAttribute;
+<%_ } _%>
+import jakarta.persistence.metamodel.SingularAttribute;
+import java.util.ArrayList;
+import java.util.List;
+import tech.jhipster.service.filter.Filter;
+import tech.jhipster.service.filter.RangeFilter;
+import tech.jhipster.service.filter.StringFilter;
+
+/**
+ * Base service for constructing and executing complex queries: the filters of a criteria as specifications of
+ * Micronaut Data, by the attributes of the JPA metamodel. The operations of a filter are all applied.
+ *
+ * @param <ENTITY> the type of the entity which is queried.
+ */
+public abstract class QueryService<ENTITY> {
+
+    /**
+     * The specification of a query: every filter that was given, and distinct records if asked.
+     *
+     * @param distinct whether the records are distinct.
+     * @param filters the specifications of the filters, {@code null} for a filter that was not given.
+     * @return the specification.
+     */
+    protected QuerySpecification<ENTITY> createSpecification(Boolean distinct, List<PredicateSpecification<ENTITY>> filters) {
+        return (root, query, builder) -> {
+            if (Boolean.TRUE.equals(distinct)) {
+                query.distinct(true);
+            }
+            List<Predicate> predicates = new ArrayList<>();
+            for (PredicateSpecification<ENTITY> filter : filters) {
+                if (filter != null) {
+                    predicates.add(filter.toPredicate(root, builder));
+                }
+            }
+            return builder.and(predicates.toArray(new Predicate[0]));
+        };
+    }
+
+    /**
+     * The specification of a filter of a field compared by equality, like an enumeration, a boolean or a UUID.
+     */
+    protected <X> PredicateSpecification<ENTITY> buildSpecification(Filter<X> filter, SingularAttribute<? super ENTITY, X> field) {
+        if (filter == null) {
+            return null;
+        }
+        return (root, builder) -> builder.and(equalityPredicates(filter, root.get(field), builder).toArray(new Predicate[0]));
+    }
+
+    /**
+     * The specification of a filter of a text: equality, and whether it contains a text, ignoring case.
+     */
+    protected PredicateSpecification<ENTITY> buildStringSpecification(
+        StringFilter filter,
+        SingularAttribute<? super ENTITY, String> field
+    ) {
+        if (filter == null) {
+            return null;
+        }
+        return (root, builder) -> {
+            Expression<String> value = root.get(field);
+            List<Predicate> predicates = equalityPredicates(filter, value, builder);
+            if (filter.getContains() != null) {
+                predicates.add(builder.like(builder.upper(value), wrapLikeQuery(filter.getContains())));
+            }
+            if (filter.getDoesNotContain() != null) {
+                predicates.add(builder.not(builder.like(builder.upper(value), wrapLikeQuery(filter.getDoesNotContain()))));
+            }
+            return builder.and(predicates.toArray(new Predicate[0]));
+        };
+    }
+
+    /**
+     * The specification of a filter of a field with an order, like a number, a date or a duration: equality and
+     * comparison.
+     */
+    protected <X extends Comparable<? super X>> PredicateSpecification<ENTITY> buildRangeSpecification(
+        RangeFilter<X> filter,
+        SingularAttribute<? super ENTITY, X> field
+    ) {
+        if (filter == null) {
+            return null;
+        }
+        return (root, builder) -> {
+            Expression<X> value = root.get(field);
+            List<Predicate> predicates = equalityPredicates(filter, value, builder);
+            if (filter.getGreaterThan() != null) {
+                predicates.add(builder.greaterThan(value, filter.getGreaterThan()));
+            }
+            if (filter.getGreaterThanOrEqual() != null) {
+                predicates.add(builder.greaterThanOrEqualTo(value, filter.getGreaterThanOrEqual()));
+            }
+            if (filter.getLessThan() != null) {
+                predicates.add(builder.lessThan(value, filter.getLessThan()));
+            }
+            if (filter.getLessThanOrEqual() != null) {
+                predicates.add(builder.lessThanOrEqualTo(value, filter.getLessThanOrEqual()));
+            }
+            return builder.and(predicates.toArray(new Predicate[0]));
+        };
+    }
+
+    /**
+     * The specification of a filter of the id of a related entity.
+     */
+    protected <OTHER, X> PredicateSpecification<ENTITY> buildReferringEntitySpecification(
+        Filter<X> filter,
+        SingularAttribute<? super ENTITY, OTHER> reference,
+        SingularAttribute<? super OTHER, X> field
+    ) {
+        if (filter == null) {
+            return null;
+        }
+        return (root, builder) ->
+            builder.and(
+                equalityPredicates(filter, root.join(reference, jakarta.persistence.criteria.JoinType.LEFT).get(field), builder).toArray(
+                    new Predicate[0]
+                )
+            );
+    }
+
+<%_ if (anyEntityFiltersCollectionRelationship) { _%>
+    /**
+     * The specification of a filter of the id of the entities of a collection.
+     */
+    protected <OTHER, X> PredicateSpecification<ENTITY> buildReferringEntitySpecification(
+        Filter<X> filter,
+        SetAttribute<? super ENTITY, OTHER> reference,
+        SingularAttribute<? super OTHER, X> field
+    ) {
+        if (filter == null) {
+            return null;
+        }
+        return (root, builder) ->
+            builder.and(
+                equalityPredicates(filter, root.join(reference, jakarta.persistence.criteria.JoinType.LEFT).get(field), builder).toArray(
+                    new Predicate[0]
+                )
+            );
+    }
+
+<%_ } _%>
+    private static <X> List<Predicate> equalityPredicates(Filter<X> filter, Expression<X> value, CriteriaBuilder builder) {
+        List<Predicate> predicates = new ArrayList<>();
+        if (filter.getEquals() != null) {
+            predicates.add(builder.equal(value, filter.getEquals()));
+        }
+        if (filter.getNotEquals() != null) {
+            predicates.add(builder.notEqual(value, filter.getNotEquals()));
+        }
+        if (filter.getIn() != null) {
+            predicates.add(value.in(filter.getIn()));
+        }
+        if (filter.getNotIn() != null) {
+            predicates.add(builder.not(value.in(filter.getNotIn())));
+        }
+        if (filter.getSpecified() != null) {
+            predicates.add(filter.getSpecified() ? builder.isNotNull(value) : builder.isNull(value));
+        }
+        return predicates;
+    }
+
+    private static String wrapLikeQuery(String text) {
+        return "%" + text.toUpperCase() + "%";
+    }
+}

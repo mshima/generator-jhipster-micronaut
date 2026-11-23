@@ -1,22 +1,22 @@
-package <%=packageName%>.web.rest;
+package <%= packageName %>.web.rest;
 
-import <%=packageName%>.config.Constants;
-import <%=packageName%>.domain.User;
+import <%= packageName %>.config.Constants;
+import <%= packageName %>.domain.User;
 <%_ if (authenticationType !== 'oauth2') { _%>
-import <%=packageName%>.repository.UserRepository;
+import <%= packageName %>.repository.UserRepository;
 <%_ } _%>
-import <%=packageName%>.security.AuthoritiesConstants;
+import <%= packageName %>.security.AuthoritiesConstants;
 <%_ if (authenticationType !== 'oauth2') { _%>
-import <%=packageName%>.service.MailService;
+import <%= packageName %>.service.MailService;
 <%_ } _%>
-import <%=packageName%>.service.UserService;
-import <%=packageName%>.service.dto.<%= user.adminUserDto %>;
-import <%=packageName%>.util.HeaderUtil;
-import <%=packageName%>.util.PaginationUtil;
+import <%= packageName %>.service.UserService;
+import <%= packageName %>.service.dto.<%= user.adminUserDto %>;
+import <%= packageName %>.util.HeaderUtil;
+import <%= packageName %>.util.PaginationUtil;
 <%_ if (authenticationType !== 'oauth2') { _%>
-import <%=packageName%>.web.rest.errors.BadRequestAlertException;
-import <%=packageName%>.web.rest.errors.EmailAlreadyUsedException;
-import <%=packageName%>.web.rest.errors.LoginAlreadyUsedException;
+import <%= packageName %>.web.rest.errors.BadRequestAlertException;
+import <%= packageName %>.web.rest.errors.EmailAlreadyUsedException;
+import <%= packageName %>.web.rest.errors.LoginAlreadyUsedException;
 <%_ } _%>
 
 import io.micronaut.context.annotation.Value;
@@ -24,8 +24,10 @@ import io.micronaut.data.model.Page;
 import io.micronaut.data.model.Pageable;
 import io.micronaut.http.HttpRequest;
 import io.micronaut.http.HttpResponse;
+import io.micronaut.http.HttpStatus;
 import io.micronaut.http.annotation.*;
-import io.micronaut.http.uri.UriBuilder;
+import io.micronaut.http.exceptions.HttpStatusException;
+import io.micronaut.http.server.util.HttpHostResolver;
 import io.micronaut.scheduling.TaskExecutors;
 import io.micronaut.scheduling.annotation.ExecuteOn;
 import io.micronaut.security.annotation.Secured;
@@ -33,6 +35,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Pattern;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.*;
@@ -76,14 +79,20 @@ public class UserResource {
 
     private final MailService mailService;
 
-    public UserResource(UserService userService, UserRepository userRepository, MailService mailService) {
+<%_ } _%>
+    private final HttpHostResolver hostResolver;
+
+<%_ if (authenticationType !== 'oauth2') { _%>
+    public UserResource(UserService userService, UserRepository userRepository, MailService mailService, HttpHostResolver hostResolver) {
         this.userService = userService;
         this.userRepository = userRepository;
         this.mailService = mailService;
+        this.hostResolver = hostResolver;
     }
 <%_ } else { _%>
-    public UserResource(UserService userService) {
+    public UserResource(UserService userService, HttpHostResolver hostResolver) {
         this.userService = userService;
+        this.hostResolver = hostResolver;
     }
 <%_ } _%>
 
@@ -103,7 +112,7 @@ public class UserResource {
     @Post("/users")
     @Secured(AuthoritiesConstants.ADMIN)
     @ExecuteOn(TaskExecutors.IO)
-    public HttpResponse<<%= user.adminUserDto %>> createUser(@Valid @Body <%= user.adminUserDto %> userDTO) throws URISyntaxException {
+    public HttpResponse<User> createUser(@Valid @Body <%= user.adminUserDto %> userDTO) throws URISyntaxException {
         log.debug("REST request to save User : {}", userDTO);
 
         if (userDTO.getId() != null) {
@@ -116,29 +125,34 @@ public class UserResource {
         } else {
             User newUser = userService.createUser(userDTO);
             mailService.sendCreationEmail(newUser);
-            return HttpResponse.<User>created(new URI("/api/users/" + newUser.getLogin()))
-                .headers(headers ->
-                    HeaderUtil.createAlert(headers,
-                        applicationName,
-                        "userManagement.created",
-                        newUser.getLogin()))
-                .body(new <%= user.adminUserDto %>(newUser));
+            return HttpResponse.<User>created(new URI("/api/admin/users/" + newUser.getLogin()))
+                .headers(headers -> HeaderUtil.createAlert(headers, applicationName, "userManagement.created", newUser.getLogin()))
+                .body(newUser);
         }
     }
 
     /**
-     * {@code PUT admin/users} : Updates an existing User.
+     * {@code PUT admin/users/:login} : Updates an existing User.
      *
+     * @param login the login of the user to update, the one of the body.
      * @param userDTO the user to update.
-     * @return the {@link HttpResponse} with status {@code 200 (OK)} and with body the updated user.
+     * @return the {@link HttpResponse} with status {@code 200 (OK)} and with body the updated user,
+     * or with status {@code 404 (Not Found)} if the user does not exist.
+     * @throws BadRequestAlertException {@code 400 (Bad Request)} if the login of the URL is not the one of the user.
      * @throws EmailAlreadyUsedException {@code 400 (Bad Request)} if the email is already in use.
      * @throws LoginAlreadyUsedException {@code 400 (Bad Request)} if the login is already in use.
      */
-    @Put("/users")
+    @Put("/users/{login}")
     @Secured(AuthoritiesConstants.ADMIN)
     @ExecuteOn(TaskExecutors.IO)
-    public HttpResponse<<%= user.adminUserDto %>> updateUser(@Valid @Body <%= user.adminUserDto %> userDTO) {
+    public HttpResponse<<%= user.adminUserDto %>> updateUser(
+        @PathVariable @Pattern(regexp = Constants.LOGIN_REGEX) String login,
+        @Valid @Body <%= user.adminUserDto %> userDTO
+    ) {
         log.debug("REST request to update User : {}", userDTO);
+        if (!login.equalsIgnoreCase(userDTO.getLogin())) {
+            throw new BadRequestAlertException("Invalid ID", "userManagement", "idinvalid");
+        }
         Optional<User> existingUser = userRepository.findOneByEmailIgnoreCase(userDTO.getEmail());
         if (existingUser.isPresent() && (!existingUser.get().getId().equals(userDTO.getId()))) {
             throw new EmailAlreadyUsedException();
@@ -147,12 +161,13 @@ public class UserResource {
         if (existingUser.isPresent() && (!existingUser.get().getId().equals(userDTO.getId()))) {
             throw new LoginAlreadyUsedException();
         }
-        Optional<<%= user.adminUserDto %>> updatedUser = userService.updateUser(userDTO);
+        <%= user.adminUserDto %> updatedUser = userService
+            .updateUser(userDTO)
+            .orElseThrow(() -> new HttpStatusException(HttpStatus.NOT_FOUND, HttpStatus.NOT_FOUND.getReason()));
 
-        return updatedUser.map(user ->
-            HttpResponse.ok(user)
-                .headers(headers -> HeaderUtil.createAlert(headers, applicationName, "userManagement.updated", userDTO.getLogin()))
-            ).orElse(HttpResponse.notFound());
+        return HttpResponse.ok(updatedUser).headers(headers ->
+            HeaderUtil.createAlert(headers, applicationName, "userManagement.updated", userDTO.getLogin())
+        );
     }
 <%_ } _%>
 
@@ -163,12 +178,14 @@ public class UserResource {
      * @return the {@link HttpResponse} with status {@code 200 (OK)} and with body all users.
      */
     @Get("/users")
+    @Secured(AuthoritiesConstants.ADMIN)
     @ExecuteOn(TaskExecutors.IO)
     public HttpResponse<List<<%= user.adminUserDto %>>> getAllUsers(HttpRequest request, Pageable pageable) {
         log.debug("REST request to get Users for admin: {}", pageable);
+        SortValidator.checkSortable(User.class, pageable.getSort(), "userManagement");
         final Page<<%= user.adminUserDto %>> page = userService.getAllManagedUsers(pageable);
         return HttpResponse.ok(page.getContent()).headers(headers ->
-            PaginationUtil.generatePaginationHttpHeaders(headers, UriBuilder.of(request.getPath()), page)
+            PaginationUtil.generatePaginationHttpHeaders(headers, hostResolver.resolve(request), request, page)
         );
     }
 
@@ -178,9 +195,10 @@ public class UserResource {
      * @param login the login of the user to find.
      * @return the {@link HttpResponse} with status {@code 200 (OK)} and with body the "login" user, or with status {@code 404 (Not Found)}.
      */
-    @Get("/users/{login:" + Constants.LOGIN_REGEX + "}")
+    @Get("/users/{login}")
+    @Secured(AuthoritiesConstants.ADMIN)
     @ExecuteOn(TaskExecutors.IO)
-    public Optional<<%= user.adminUserDto %>> getUser(@PathVariable String login) {
+    public Optional<<%= user.adminUserDto %>> getUser(@PathVariable @Pattern(regexp = Constants.LOGIN_REGEX) String login) {
         log.debug("REST request to get User : {}", login);
         return userService.getUserWithAuthoritiesByLogin(login)
                 .map(<%= user.adminUserDto %>::new);
@@ -193,13 +211,15 @@ public class UserResource {
      * @param login the login of the user to delete.
      * @return the {@link HttpResponse} with status {@code 204 (NO_CONTENT)}.
      */
-    @Delete("/users/{login:" + Constants.LOGIN_REGEX + "}")
+    @Delete("/users/{login}")
     @Secured(AuthoritiesConstants.ADMIN)
     @ExecuteOn(TaskExecutors.IO)
-    public HttpResponse deleteUser(@PathVariable String login) {
+    public HttpResponse deleteUser(@PathVariable @Pattern(regexp = Constants.LOGIN_REGEX) String login) {
         log.debug("REST request to delete User: {}", login);
         userService.deleteUser(login);
-        return HttpResponse.noContent().headers(headers -> HeaderUtil.createAlert(headers, applicationName,  "userManagement.deleted", login));
+        return HttpResponse.noContent().headers(headers ->
+            HeaderUtil.createAlert(headers, applicationName, "userManagement.deleted", login)
+        );
     }
 <%_ } _%>
 }

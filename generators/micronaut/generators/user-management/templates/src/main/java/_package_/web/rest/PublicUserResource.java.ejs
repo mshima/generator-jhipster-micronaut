@@ -1,27 +1,24 @@
-package <%=packageName%>.web.rest;
+package <%= packageName %>.web.rest;
 
-import java.util.List;
-
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-
-import <%=packageName%>.service.UserService;
-import <%=packageName%>.service.dto.<%= user.dtoClass %>;
-import <%=packageName%>.util.PaginationUtil;
-
+import <%= packageName %>.domain.User;
+import <%= packageName %>.service.UserService;
+import <%= packageName %>.service.dto.<%= user.dtoClass %>;
+import <%= packageName %>.util.PaginationUtil;
 import io.micronaut.data.model.Page;
 import io.micronaut.data.model.Pageable;
 import io.micronaut.http.HttpRequest;
 import io.micronaut.http.HttpResponse;
 import io.micronaut.http.annotation.Controller;
 import io.micronaut.http.annotation.Get;
-import io.micronaut.http.uri.UriBuilder;
+import io.micronaut.http.server.util.HttpHostResolver;
 import io.micronaut.scheduling.TaskExecutors;
 import io.micronaut.scheduling.annotation.ExecuteOn;
-
+import java.util.List;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
- * REST controller for providing public informations about users and roles.
+ * REST controller for providing public informations about users.
  */
 @Controller("/api")
 public class PublicUserResource {
@@ -30,8 +27,11 @@ public class PublicUserResource {
 
     private final UserService userService;
 
-    public PublicUserResource(UserService userService) {
+    private final HttpHostResolver hostResolver;
+
+    public PublicUserResource(UserService userService, HttpHostResolver hostResolver) {
         this.userService = userService;
+        this.hostResolver = hostResolver;
     }
 
     /**
@@ -44,20 +44,10 @@ public class PublicUserResource {
     @ExecuteOn(TaskExecutors.IO)
     public HttpResponse<List<<%= user.dtoClass %>>> getAllUsers(HttpRequest request, Pageable pageable) {
         log.debug("REST request to get Users: {}", pageable);
+        SortValidator.checkSortable(User.class, pageable.getSort(), "user");
         final Page<<%= user.dtoClass %>> page = userService.getAllPublicUsers(pageable);
         return HttpResponse.ok(page.getContent()).headers(headers ->
-            PaginationUtil.generatePaginationHttpHeaders(headers, UriBuilder.of(request.getPath()), page)
+            PaginationUtil.generatePaginationHttpHeaders(headers, hostResolver.resolve(request), request, page)
         );
     }
-
-    /**
-     * Gets a list of all roles.
-     * @return a string list of all roles.
-     */
-    @Get("/authorities")
-    @ExecuteOn(TaskExecutors.IO)
-    public List<String> getAuthorities() {
-        return userService.getAuthorities();
-    }
-
 }

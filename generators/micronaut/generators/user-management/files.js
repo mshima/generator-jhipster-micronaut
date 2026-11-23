@@ -82,6 +82,15 @@ export const userManagementFiles = {
         file.replace('/UserDTO.java', `/${data.user.dtoClass}.java`).replace('/AdminUserDTO.java', `/${data.user.adminUserDto}.java`),
       templates: ['service/UserService.java', 'service/dto/UserDTO.java', 'service/dto/AdminUserDTO.java'],
     }),
+    javaMainPackageTemplatesBlock({
+      // The refusals of the registration and of the change of password.
+      condition: generator => !generator.skipUserManagement && generator.authenticationType !== 'oauth2',
+      templates: [
+        'service/EmailAlreadyUsedException.java',
+        'service/InvalidPasswordException.java',
+        'service/UsernameAlreadyUsedException.java',
+      ],
+    }),
   ],
   rest: [
     javaMainPackageTemplatesBlock({
@@ -99,7 +108,7 @@ export const userManagementFiles = {
     }),
     javaMainPackageTemplatesBlock({
       condition: generator => generator.generateBuiltInUserEntity,
-      templates: ['web/rest/PublicUserResource.java'],
+      templates: ['web/rest/AuthorityResource.java', 'web/rest/PublicUserResource.java'],
     }),
     javaMainPackageTemplatesBlock({
       condition: generator => !generator.skipUserManagement || generator.authenticationTypeOauth2,

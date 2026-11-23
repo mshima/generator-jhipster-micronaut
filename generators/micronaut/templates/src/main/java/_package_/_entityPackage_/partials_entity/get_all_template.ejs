@@ -24,15 +24,17 @@
     const entityToDtoReference = mapper + '::'+ 'toDto';
 _%>
 <%_ if (jpaMetamodelFiltering) { _%>
-    public HttpResponse<List<<%= instanceType %>>> getAll<%= entityClassPlural %>(<%= entityClass %>Criteria criteria<% if (pagination != 'no') { %>, Pageable pageable<% if (reactive) { %>, HttpRequest request<% } %><% } %>) {
-        log.debug("REST request to get <%= entityClassPlural %> by criteria: {}", criteria);
     <%_ if (pagination === 'no') { _%>
-        List<<%= instanceType %>> entityList = <%= entityInstance %>QueryService.findByCriteria(criteria);
-        return HttpResponse.ok().body(entityList);
+    public List<<%= instanceType %>> getAll<%= entityClassPlural %>(@QueryCriteria <%= entityClass %>Criteria criteria) {
+        log.debug("REST request to get <%= entityClassPlural %> by criteria: {}", criteria);
+        return <%= entityInstance %>QueryService.findByCriteria(criteria);
     <%_ } else { _%>
+    public HttpResponse<List<<%= instanceType %>>> getAll<%= entityClassPlural %>(HttpRequest request, @QueryCriteria <%= entityClass %>Criteria criteria, Pageable pageable) {
+        log.debug("REST request to get <%= entityClassPlural %> by criteria: {}", criteria);
+        SortValidator.checkSortable(<%= persistClass %>.class, pageable.getSort(), <%- sortEntityName %>);
         Page<<%= instanceType %>> page = <%= entityInstance %>QueryService.findByCriteria(criteria, pageable);
         return HttpResponse.ok(page.getContent()).headers(headers ->
-            PaginationUtil.generatePaginationHttpHeaders(<% if (!reactive) { %>headers, UriBuilder.of(request.getPath())<% } else { %>UriComponentsBuilder.fromHttpRequest(request)<% } %>, page));
+            PaginationUtil.generatePaginationHttpHeaders(headers, hostResolver.resolve(request), request, page));
     <%_ } _%>
     }
 
@@ -43,9 +45,10 @@ _%>
      * @return the {@link HttpResponse} with status {@code 200 (OK)} and the count in body.
      */
     @Get("/<%= entityApiUrl %>/count")
-    public HttpResponse<Long> count<%= entityClassPlural %>(<%= entityClass %>Criteria criteria) {
+    @ExecuteOn(TaskExecutors.IO)
+    public HttpResponse<Long> count<%= entityClassPlural %>(@QueryCriteria <%= entityClass %>Criteria criteria) {
         log.debug("REST request to count <%= entityClassPlural %> by criteria: {}", criteria);
-        return HttpResponse.ok().body(<%= entityInstance %>QueryService.countByCriteria(criteria));
+        return HttpResponse.ok(<%= entityInstance %>QueryService.countByCriteria(criteria));
     }
 <%_ } else { _%>
     <%_ if (pagination === 'no') { _%>
@@ -58,6 +61,7 @@ _%>
     <%_ } if (pagination !== 'no') { _%>
     public HttpResponse<List<<%= instanceType %>>> getAll<%= entityClassPlural %>(HttpRequest request, Pageable pageable<% if (fieldsContainNoOwnerOneToOne) { %>, @Nullable String filter<% } %><% if (fieldsContainOwnerManyToMany) { %>, @Nullable Boolean eagerload<% } %>) {<%- include('get_all_stream_template', {viaService: viaService}); -%>
         log.debug("REST request to get a page of <%= entityClassPlural %>");
+        SortValidator.checkSortable(<%= persistClass %>.class, pageable.getSort(), <%- sortEntityName %>);
     <%_ if (viaService) { _%>
         <%_ if (fieldsContainOwnerManyToMany) { _%>
         Page<<%= instanceType %>> page;
@@ -82,7 +86,7 @@ _%>
         <%_ } _%>
     <%_ } _%>
         return HttpResponse.ok(page.getContent()).headers(headers ->
-            PaginationUtil.generatePaginationHttpHeaders(<% if (!reactive) { %>headers, UriBuilder.of(request.getPath())<% } else { %>UriComponentsBuilder.fromHttpRequest(request)<% } %>, page));
+            PaginationUtil.generatePaginationHttpHeaders(headers, hostResolver.resolve(request), request, page));
     <%_ } _%>
     }
 <%_ } _%>

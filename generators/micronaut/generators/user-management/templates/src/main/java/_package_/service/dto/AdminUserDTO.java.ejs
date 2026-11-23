@@ -1,9 +1,9 @@
-package <%=packageName%>.service.dto;
+package <%= packageName %>.service.dto;
 
-import <%=packageName%>.config.Constants;
+import <%= packageName %>.config.Constants;
 
-import <%=packageName%>.domain.Authority;
-import <%=packageName%>.domain.User;
+import <%= packageName %>.domain.Authority;
+import <%= packageName %>.domain.User;
 import io.micronaut.core.annotation.Introspected;
 
 import jakarta.validation.constraints.Email;
@@ -33,8 +33,9 @@ public class <%= user.adminUserDto %> {
     @Size(max = 50)
     private String lastName;
 
+    @NotNull
     @Email
-    @Size(min = 5, max = 254)
+    @Size(min = 5, max = 191)
     private String email;
 
     @Size(max = 256)
@@ -70,9 +71,7 @@ public class <%= user.adminUserDto %> {
         this.langKey = user.getLangKey();
         this.createdDate = user.getCreatedDate();
         this.lastModifiedDate = user.getLastModifiedDate();
-        this.authorities = user.getAuthorities().stream()
-            .map(Authority::getName)
-            .collect(Collectors.toSet());
+        this.authorities = user.getAuthorities().stream().map(Authority::getName).collect(Collectors.toSet());
     }
 
     public <%= user.primaryKey.type %> getId() {

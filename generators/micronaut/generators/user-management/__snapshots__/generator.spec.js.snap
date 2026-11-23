@@ -32,6 +32,12 @@ exports[`SubGenerator micronaut:user-management of micronaut JHipster blueprint 
   "src/main/java/com/mycompany/myapp/security/UserNotActivatedException.java": {
     "stateCleared": "modified",
   },
+  "src/main/java/com/mycompany/myapp/service/EmailAlreadyUsedException.java": {
+    "stateCleared": "modified",
+  },
+  "src/main/java/com/mycompany/myapp/service/InvalidPasswordException.java": {
+    "stateCleared": "modified",
+  },
   "src/main/java/com/mycompany/myapp/service/MailSenderFactory.java": {
     "stateCleared": "modified",
   },
@@ -39,6 +45,9 @@ exports[`SubGenerator micronaut:user-management of micronaut JHipster blueprint 
     "stateCleared": "modified",
   },
   "src/main/java/com/mycompany/myapp/service/UserService.java": {
+    "stateCleared": "modified",
+  },
+  "src/main/java/com/mycompany/myapp/service/UsernameAlreadyUsedException.java": {
     "stateCleared": "modified",
   },
   "src/main/java/com/mycompany/myapp/service/dto/AdminUserDTO.java": {
@@ -54,6 +63,9 @@ exports[`SubGenerator micronaut:user-management of micronaut JHipster blueprint 
     "stateCleared": "modified",
   },
   "src/main/java/com/mycompany/myapp/web/rest/AccountResource.java": {
+    "stateCleared": "modified",
+  },
+  "src/main/java/com/mycompany/myapp/web/rest/AuthorityResource.java": {
     "stateCleared": "modified",
   },
   "src/main/java/com/mycompany/myapp/web/rest/PublicUserResource.java": {

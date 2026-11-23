@@ -1,0 +1,71 @@
+package <%= packageName %>.config;
+
+import io.micronaut.context.annotation.Replaces;
+import io.micronaut.core.annotation.Nullable;
+import io.micronaut.http.HttpResponse;
+import io.micronaut.http.HttpStatus;
+import io.micronaut.http.exceptions.HttpStatusException;
+import io.micronaut.logging.LogLevel;
+import io.micronaut.management.endpoint.annotation.Endpoint;
+import io.micronaut.management.endpoint.annotation.Read;
+import io.micronaut.management.endpoint.annotation.Selector;
+import io.micronaut.management.endpoint.annotation.Write;
+import io.micronaut.management.endpoint.loggers.LoggersEndpoint;
+import io.micronaut.management.endpoint.loggers.LoggersManager;
+import io.micronaut.management.endpoint.loggers.ManagedLoggingSystem;
+import jakarta.validation.constraints.NotBlank;
+import java.util.Map;
+import org.reactivestreams.Publisher;
+
+/**
+ * The loggers endpoint, answering as the administration screens expect: a logger that does not exist is not found,
+ * and the change of a level has no content.
+ */
+@Endpoint(id = LoggersEndpoint.NAME, defaultSensitive = LoggersEndpoint.DEFAULT_SENSITIVE, defaultEnabled = LoggersEndpoint.DEFAULT_ENABLED)
+@Replaces(LoggersEndpoint.class)
+public class JHipsterLoggersEndpoint {
+
+    private final ManagedLoggingSystem loggingSystem;
+    private final LoggersManager<Map<String, Object>> loggersManager;
+
+    public JHipsterLoggersEndpoint(ManagedLoggingSystem loggingSystem, LoggersManager<Map<String, Object>> loggersManager) {
+        this.loggingSystem = loggingSystem;
+        this.loggersManager = loggersManager;
+    }
+
+    /**
+     * @return the loggers and the levels.
+     */
+    @Read
+    public Publisher<Map<String, Object>> loggers() {
+        return loggersManager.getLoggers(loggingSystem);
+    }
+
+    /**
+     * @param name the name of a logger.
+     * @return the levels of the logger.
+     */
+    @Read
+    public Publisher<Map<String, Object>> logger(@NotBlank @Selector String name) {
+        if (
+            loggingSystem
+                .getLoggers()
+                .stream()
+                .noneMatch(logger -> logger.getName().equals(name))
+        ) {
+            throw new HttpStatusException(HttpStatus.NOT_FOUND, HttpStatus.NOT_FOUND.getReason());
+        }
+        return loggersManager.getLogger(loggingSystem, name);
+    }
+
+    /**
+     * @param name the name of a logger.
+     * @param configuredLevel the level to set, none to inherit it.
+     * @return the {@link HttpResponse} with status {@code 204 (NO_CONTENT)}.
+     */
+    @Write
+    public HttpResponse<Void> setLogLevel(@NotBlank @Selector String name, @Nullable LogLevel configuredLevel) {
+        loggersManager.setLogLevel(loggingSystem, name, configuredLevel != null ? configuredLevel : LogLevel.NOT_SPECIFIED);
+        return HttpResponse.noContent();
+    }
+}

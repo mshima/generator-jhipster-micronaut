@@ -1,7 +1,27 @@
 import BaseApplicationGenerator from 'generator-jhipster/generators/base-application';
+import { getSpecificationBuildForType } from 'generator-jhipster/generators/server/support';
 import { prepareSqlApplicationProperties } from 'generator-jhipster/generators/spring-boot/generators/data-relational/support';
 
 import mnConstants from '../../../constants.cjs';
+
+/** The field types jhipster-framework has a filter class for, named after the type. */
+const FILTER_TYPES = [
+  'String',
+  'Integer',
+  'Long',
+  'Float',
+  'Double',
+  'BigDecimal',
+  'LocalDate',
+  'Instant',
+  'ZonedDateTime',
+  'Duration',
+  'Boolean',
+  'UUID',
+];
+
+/** The field types of a blob, which are not filtered. */
+const BLOB_TYPES = ['byte[]', 'ByteBuffer'];
 
 export default class extends BaseApplicationGenerator {
   constructor(args, opts, features) {
@@ -86,6 +106,89 @@ export default class extends BaseApplicationGenerator {
       relationships({ entities }) {
         for (const entity of entities) {
           entity.fieldsContainOwnerManyToMany = entity => entity.relationships.some(rel => rel.ownerSide && rel.relationshipManyToMany);
+        }
+      },
+      dtoRelationships({ entities }) {
+        for (const entity of entities.filter(entity => !entity.builtIn && entity.dtoMapstruct && entity.restProperties)) {
+          // The side that does not own a many-to-many is answered too, with the id of each record, and ignored when written.
+          const inverseSides = entity.relationships.filter(
+            relationship =>
+              relationship.relationshipManyToMany &&
+              !relationship.ownerSide &&
+              relationship.otherEntity.dtoMapstruct &&
+              relationship.otherEntity.primaryKey &&
+              !entity.restProperties.includes(relationship),
+          );
+          entity.restProperties = [...entity.restProperties, ...inverseSides];
+        }
+      },
+      filtering({ application, entities }) {
+        // The filter of each field that is not a blob nor its content type, by the filter classes of jhipster-framework.
+        for (const field of entities.flatMap(entity => entity.fields)) {
+          const { fieldType } = field;
+          field.filterableField = !BLOB_TYPES.includes(fieldType) && !field.transient && !field.contentTypeOf;
+          if (!field.filterableField) continue;
+
+          field.fieldJavaBuildSpecification = getSpecificationBuildForType(fieldType);
+          field.propertyJavaFilterName = field.fieldName;
+          field.propertyJavaFilterJavaBeanName = field.fieldInJavaBeanMethod;
+          if (field.fieldIsEnum) {
+            field.propertyJavaFilterType = `${fieldType}Filter`;
+            field.propertyJavaCustomFilter = { type: `${fieldType}Filter`, superType: `Filter<${fieldType}>`, fieldType };
+          } else if (FILTER_TYPES.includes(fieldType)) {
+            field.propertyJavaFilterType = `${fieldType}Filter`;
+          } else if (fieldType === 'LocalTime') {
+            field.propertyJavaFilterType = `${fieldType}Filter`;
+            field.propertyJavaCustomFilter = { type: `${fieldType}Filter`, superType: `RangeFilter<${fieldType}>`, fieldType };
+          } else {
+            field.propertyJavaFilterType = `Filter<${fieldType}>`;
+          }
+        }
+        // A relationship is filtered by the id of the related entity.
+        for (const relationship of entities.flatMap(entity => entity.relationships)) {
+          const otherEntityPkField = relationship.otherEntity.primaryKey?.fields[0];
+          if (!otherEntityPkField?.propertyJavaFilterType) continue;
+
+          relationship.propertyJavaFilterType = otherEntityPkField.propertyJavaFilterType;
+          relationship.propertyJavaFilterName = `${relationship.relationshipName}Id`;
+          relationship.propertyJavaFilterJavaBeanName = `${relationship.relationshipNameCapitalized}Id`;
+        }
+
+        const serverEntities = entities.filter(entity => !entity.skipServer && !entity.builtIn);
+        // The classes every filtered entity uses are written once, when an entity is filtered.
+        application.anyEntityJpaMetamodelFiltering = serverEntities.some(entity => entity.jpaMetamodelFiltering);
+        application.anyEntityFiltersCollectionRelationship = serverEntities.some(
+          entity =>
+            entity.jpaMetamodelFiltering &&
+            entity.relationships.some(relationship => relationship.propertyJavaFilterType && relationship.collection),
+        );
+        for (const entity of serverEntities) {
+          // The filters of the criteria of an entity: its fields, then its relationships.
+          entity.entityJavaFilterableProperties = [
+            ...entity.fields.filter(field => field.filterableField),
+            ...entity.relationships.filter(relationship => relationship.propertyJavaFilterType),
+          ];
+          const customFilters = entity.fields.map(field => field.propertyJavaCustomFilter).filter(Boolean);
+          entity.entityJavaCustomFilters = customFilters.filter(
+            (filter, index) => customFilters.findIndex(other => other.type === filter.type) === index,
+          );
+        }
+      },
+    });
+  }
+
+  get [BaseApplicationGenerator.PREPARING_EACH_ENTITY_FIELD]() {
+    return this.asPreparingEachEntityFieldTaskGroup({
+      blobValidators({ field }) {
+        const rules = field.fieldValidateRules ?? [];
+        if (field.fieldType !== 'byte[]' || field.blobContentTypeText || field.fieldTypeBlobContent === 'text') return;
+        // The rules of the bytes of a blob are the size of its bytes, which generator-jhipster does not write.
+        const size = [
+          rules.includes('minbytes') ? `min = ${field.fieldValidateRulesMinbytes}` : undefined,
+          rules.includes('maxbytes') ? `max = ${field.fieldValidateRulesMaxbytes}` : undefined,
+        ].filter(Boolean);
+        if (size.length > 0) {
+          field.javaFieldValidatorsPartial = `@Size(${size.join(', ')})\n`;
         }
       },
     });

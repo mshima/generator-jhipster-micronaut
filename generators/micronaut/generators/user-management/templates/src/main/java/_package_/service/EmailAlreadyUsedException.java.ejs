@@ -1,0 +1,27 @@
+package <%= packageName %>.service;
+
+import <%= packageName %>.web.rest.errors.ErrorConstants;
+import java.util.Map;
+import org.zalando.problem.AbstractThrowableProblem;
+import org.zalando.problem.Status;
+
+/**
+ * The refusal of the service, told in the detail of the problem: it is not an alert of a resource, and has no alert
+ * headers.
+ */
+public class EmailAlreadyUsedException extends AbstractThrowableProblem {
+
+    private static final long serialVersionUID = 1L;
+
+    public EmailAlreadyUsedException() {
+        super(
+            ErrorConstants.EMAIL_ALREADY_USED_TYPE,
+            null,
+            Status.BAD_REQUEST,
+            "Email is already in use!",
+            null,
+            null,
+            Map.of("message", "error.emailexists", "params", "userManagement")
+        );
+    }
+}

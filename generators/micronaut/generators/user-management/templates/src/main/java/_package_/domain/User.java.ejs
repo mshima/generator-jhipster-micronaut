@@ -1,6 +1,6 @@
-package <%=packageName%>.domain;
+package <%= packageName %>.domain;
 
-import <%=packageName%>.config.Constants;
+import <%= packageName %>.config.Constants;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import io.micronaut.data.annotation.DateCreated;
@@ -32,18 +32,18 @@ public class User implements Serializable {
 
     private static final long serialVersionUID = 1L;
 
-    <%_ if (databaseTypeSql) { _%>
+<%_ if (databaseTypeSql) { _%>
     @Id
-        <%_ if (authenticationType !== 'oauth2' && (prodDatabaseType === 'mysql' || prodDatabaseType === 'mariadb')) { _%>
+  <%_ if (authenticationType !== 'oauth2' && (prodDatabaseType === 'mysql' || prodDatabaseType === 'mariadb')) { _%>
     @GeneratedValue(strategy = GenerationType.IDENTITY)
-        <%_ } else if (authenticationType !== 'oauth2') { _%>
+  <%_ } else if (authenticationType !== 'oauth2') { _%>
     @GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "sequenceGenerator")
     @SequenceGenerator(name = "sequenceGenerator")
-        <%_ } _%>
-    <%_ } _%>
-    <%_ if (databaseType === 'couchbase') { _%>
+  <%_ } _%>
+<%_ } _%>
+<%_ if (databaseType === 'couchbase') { _%>
     @GeneratedValue(strategy = UNIQUE, delimiter = ID_DELIMITER)
-    <%_ } _%>
+<%_ } _%>
     private <%= user.primaryKey.type %> id;
 
     @NotNull
@@ -55,6 +55,7 @@ public class User implements Serializable {
 <%_ if (authenticationType !== 'oauth2') { _%>
 
     @JsonIgnore
+    @NotSortable
     @NotNull
     @Size(min = 60, max = 60)
     @Column(name = "password_hash", length = 60, nullable = false)
@@ -70,8 +71,8 @@ public class User implements Serializable {
     private String lastName;
 
     @Email
-    @Size(min = 5, max = 254)
-    @Column(length = 254, unique = true)
+    @Size(min = 5, max = 191)
+    @Column(length = 191, unique = true)
     private String email;
 
     @NotNull
@@ -91,14 +92,17 @@ public class User implements Serializable {
     @Size(max = 20)
     @Column(name = "activation_key", length = 20)
     @JsonIgnore
+    @NotSortable
     private String activationKey;
 
     @Size(max = 20)
     @Column(name = "reset_key", length = 20)
     @JsonIgnore
+    @NotSortable
     private String resetKey;
 
     @Column(name = "reset_date")
+    @NotSortable
     private Instant resetDate = null;
 <%_ } _%>
 
@@ -106,8 +110,9 @@ public class User implements Serializable {
     @ManyToMany(fetch = FetchType.EAGER)
     @JoinTable(
         name = "<%= jhiTablePrefix %>_user_authority",
-        joinColumns = {@JoinColumn(name = "user_id", referencedColumnName = "id")},
-        inverseJoinColumns = {@JoinColumn(name = "authority_name", referencedColumnName = "name")})
+        joinColumns = { @JoinColumn(name = "user_id", referencedColumnName = "id") },
+        inverseJoinColumns = { @JoinColumn(name = "authority_name", referencedColumnName = "name") }
+    )
     @Cache(usage = CacheConcurrencyStrategy.NONSTRICT_READ_WRITE)
     @BatchSize(size = 20)
     private Set<Authority> authorities = new HashSet<>();
@@ -273,9 +278,9 @@ public class User implements Serializable {
             ", imageUrl='" + imageUrl + '\'' +
             ", activated='" + activated + '\'' +
             ", langKey='" + langKey + '\'' +
-            <%_ if (authenticationType !== 'oauth2') { _%>
+<%_ if (authenticationType !== 'oauth2') { _%>
             ", activationKey='" + activationKey + '\'' +
-            <%_ } _%>
+<%_ } _%>
             "}";
     }
 

@@ -1,0 +1,83 @@
+package <%= packageName %>.util;
+
+import io.micronaut.context.annotation.Replaces;
+import io.micronaut.core.convert.ArgumentConversionContext;
+import io.micronaut.core.type.Argument;
+import io.micronaut.data.model.Pageable;
+import io.micronaut.data.model.Sort;
+import io.micronaut.data.runtime.config.DataConfiguration;
+import io.micronaut.data.runtime.http.PageableRequestArgumentBinder;
+import io.micronaut.http.HttpParameters;
+import io.micronaut.http.HttpRequest;
+import io.micronaut.http.bind.binders.TypedRequestArgumentBinder;
+import jakarta.inject.Singleton;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+
+/**
+ * Reads the page of a request: {@code page}, {@code size} and {@code sort}.
+ * <p>
+ * A page or a size that is not a number, or is out of its limits, falls to the default; a size over the maximum is
+ * the maximum. A {@code sort} is a list of properties, by commas, that may end with a direction ({@code asc} or
+ * {@code desc}); an empty property is left out, and any other text is a property, for the resource to refuse the ones
+ * its entity is not sorted by.
+ */
+@Singleton
+@Replaces(PageableRequestArgumentBinder.class)
+public class PageableRequestBinder implements TypedRequestArgumentBinder<Pageable> {
+
+    private final DataConfiguration.PageableConfiguration configuration;
+
+    public PageableRequestBinder(DataConfiguration.PageableConfiguration configuration) {
+        this.configuration = configuration;
+    }
+
+    @Override
+    public Argument<Pageable> argumentType() {
+        return Argument.of(Pageable.class);
+    }
+
+    @Override
+    public BindingResult<Pageable> bind(ArgumentConversionContext<Pageable> context, HttpRequest<?> source) {
+        HttpParameters parameters = source.getParameters();
+        int page = Math.max(number(parameters.get(configuration.getPageParameterName()), 0), 0);
+        int size = number(parameters.get(configuration.getSizeParameterName()), configuration.getDefaultPageSize());
+        if (size < 1) {
+            size = configuration.getDefaultPageSize();
+        }
+        size = Math.min(size, configuration.getMaxPageSize());
+        Pageable pageable = Pageable.from(page, size, sort(parameters.getAll(configuration.getSortParameterName())));
+        return () -> Optional.of(pageable);
+    }
+
+    private static int number(String value, int defaultValue) {
+        try {
+            return value == null ? defaultValue : Integer.parseInt(value.trim());
+        } catch (NumberFormatException e) {
+            return defaultValue;
+        }
+    }
+
+    private static Sort sort(List<String> values) {
+        List<Sort.Order> orders = new ArrayList<>();
+        for (String value : values) {
+            String[] parts = value.split(",");
+            int properties = parts.length;
+            Sort.Order.Direction direction = Sort.Order.Direction.ASC;
+            if (parts.length > 0) {
+                String last = parts[parts.length - 1].trim();
+                if ("asc".equalsIgnoreCase(last) || "desc".equalsIgnoreCase(last)) {
+                    direction = Sort.Order.Direction.valueOf(last.toUpperCase());
+                    properties--;
+                }
+            }
+            for (int i = 0; i < properties; i++) {
+                if (!parts[i].isBlank()) {
+                    orders.add(new Sort.Order(parts[i], direction, false));
+                }
+            }
+        }
+        return orders.isEmpty() ? Sort.unsorted() : Sort.of(orders);
+    }
+}

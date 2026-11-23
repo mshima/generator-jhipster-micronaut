@@ -1,0 +1,80 @@
+package <%= packageName %>.service.criteria;
+
+<%_ for (const fieldType of [...new Set(fields.filter(field => field.filterableField && field.fieldIsEnum).map(field => field.fieldType))]) { _%>
+import <%= packageName %>.domain.enumeration.<%= fieldType %>;
+<%_ } _%>
+import java.io.Serializable;
+<%_ if (entityJavaCustomFilters.some(filter => filter.fieldType === 'LocalTime')) { _%>
+import java.time.LocalTime;
+<%_ } _%>
+import tech.jhipster.service.filter.*;
+
+/**
+ * Criteria class for the {@link <%= packageName %>.domain.<%= persistClass %>} entity. This class is used
+ * in {@link <%= packageName %>.web.rest.<%= entityClass %>Resource} to receive all the possible filtering options from
+ * the Http GET request parameters.
+ * For example the following could be a valid request:
+ * {@code /<%= entityApiUrl %>?id.greaterThan=5&attr1.contains=something&attr2.specified=false}
+ * As the parameters are read by {@link <%= packageName %>.util.QueryCriteriaBinder}, the filters of this class are
+ * the ones of the fields of the entity, each with the filter class of its type.
+ */
+public class <%= entityClass %>Criteria implements Serializable {
+<%_ for (const { type, superType, fieldType } of entityJavaCustomFilters) { _%>
+
+    /**
+     * Class for filtering <%= fieldType %>
+     */
+    public static class <%= type %> extends <%- superType %> {
+
+        public <%= type %>() {}
+
+        public <%= type %>(<%= type %> filter) {
+            super(filter);
+        }
+
+        @Override
+        public <%= type %> copy() {
+            return new <%= type %>(this);
+        }
+    }
+<%_ } _%>
+
+    private static final long serialVersionUID = 1L;
+<%_ for (const { propertyJavaFilterType, propertyJavaFilterName } of entityJavaFilterableProperties) { _%>
+
+    private <%- propertyJavaFilterType %> <%= propertyJavaFilterName %>;
+<%_ } _%>
+
+    private Boolean distinct;
+
+    public <%= entityClass %>Criteria() {}
+<%_ for (const { propertyJavaFilterType, propertyJavaFilterName, propertyJavaFilterJavaBeanName } of entityJavaFilterableProperties) { _%>
+
+    public <%- propertyJavaFilterType %> get<%= propertyJavaFilterJavaBeanName %>() {
+        return <%= propertyJavaFilterName %>;
+    }
+
+    public void set<%= propertyJavaFilterJavaBeanName %>(<%- propertyJavaFilterType %> <%= propertyJavaFilterName %>) {
+        this.<%= propertyJavaFilterName %> = <%= propertyJavaFilterName %>;
+    }
+<%_ } _%>
+
+    public Boolean getDistinct() {
+        return distinct;
+    }
+
+    public void setDistinct(Boolean distinct) {
+        this.distinct = distinct;
+    }
+
+    // prettier-ignore
+    @Override
+    public String toString() {
+        return "<%= entityClass %>Criteria{" +
+<%_ for (const { propertyJavaFilterName } of entityJavaFilterableProperties) { _%>
+            (<%= propertyJavaFilterName %> != null ? "<%= propertyJavaFilterName %>=" + <%= propertyJavaFilterName %> + ", " : "") +
+<%_ } _%>
+            (distinct != null ? "distinct=" + distinct + ", " : "") +
+            "}";
+    }
+}
