@@ -8,6 +8,7 @@ import {
   describeSample,
   describeSampleGroups,
   samplesGroupFolder,
+  samplesGroupMatrix,
   samplesGroups,
 } from './describe-samples.mjs';
 
@@ -32,6 +33,8 @@ describe('describe-samples', () => {
 
   it('should give the samples of the matrix of every workflow for any change', async () => {
     const changed = await describeChangedSamples(['generators/micronaut/files.js']);
-    expect(Object.keys(changed).sort()).toEqual([...WORKFLOWS].sort());
+    // A workflow whose samples are all disabled, like the parity ones, has no job.
+    const workflowsWithJobs = WORKFLOWS.filter(group => samplesGroupMatrix(group).include.length > 0);
+    expect(Object.keys(changed).sort()).toEqual(workflowsWithJobs.sort());
   });
 });

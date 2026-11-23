@@ -1,5 +1,11 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
+exports[`generator - github-build-matrix > with parity > should match matrix value 1`] = `
+{
+  "include": [],
+}
+`;
+
 exports[`generator - github-build-matrix > with samples > should match matrix value 1`] = `
 {
   "include": [

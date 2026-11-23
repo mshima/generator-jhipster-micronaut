@@ -1,0 +1,6 @@
+{
+  "microservice-oauth2": { "disabled": true },
+  "monolith-jwt-errors": { "disabled": true },
+  "monolith-jwt-jdl-entities": { "disabled": true },
+  "monolith-jwt-no-client-cors": { "disabled": true }
+}
