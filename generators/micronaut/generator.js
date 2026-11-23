@@ -5,13 +5,10 @@ import { createNeedleCallback } from 'generator-jhipster/generators/base-core/su
 import { addJavaAnnotation } from 'generator-jhipster/generators/java/support';
 import { parseMavenPom } from 'generator-jhipster/generators/java-simple-application/generators/maven/support';
 import BaseApplicationGenerator from 'generator-jhipster/generators/server';
-import { prepareSqlApplicationProperties } from 'generator-jhipster/generators/spring-boot/generators/data-relational/support';
 import { createBase64Secret } from 'generator-jhipster/utils';
 
-import mnConstants from '../constants.cjs';
-
 import { serverTestFrameworkChoices } from './command.js';
-import { entityDomainFiles, entityFiles } from './entity-files.js';
+import { entityFiles } from './entity-files.js';
 import { writeFiles } from './files.js';
 
 export default class extends BaseApplicationGenerator {
@@ -25,8 +22,6 @@ export default class extends BaseApplicationGenerator {
       this.fetchFromInstalledJHipster('spring-boot/templates'),
       // For messages.properties files
       this.fetchFromInstalledJHipster('server/generators/i18n/templates'),
-      // For _persistClass_.java.jhi.hibernate_cache/_persistClass_.java.jhi.jakarta_persistence file
-      this.fetchFromInstalledJHipster('spring-boot/generators/data-relational/templates'),
       // For _global_partials_entity_/field_validators file
       this.fetchFromInstalledJHipster('java/generators/domain/templates'),
     );
@@ -82,9 +77,23 @@ export default class extends BaseApplicationGenerator {
   get [BaseApplicationGenerator.COMPOSING]() {
     return this.asComposingTaskGroup({
       async composing() {
-        const { enableTranslation, databaseType, cacheProvider, skipClient, clientFramework = 'no' } = this.jhipsterConfigWithDefaults;
+        const {
+          authenticationType,
+          enableTranslation,
+          databaseType,
+          cacheProvider,
+          skipClient,
+          clientFramework = 'no',
+        } = this.jhipsterConfigWithDefaults;
 
         await this.composeWithJHipster('jhipster-micronaut:micronaut:base-dependencies');
+        await this.composeWithJHipster('jhipster-micronaut:micronaut:user-management');
+        if (authenticationType === 'oauth2') {
+          await this.composeWithJHipster('jhipster-micronaut:micronaut:oauth2');
+        }
+        if (databaseType === 'sql') {
+          await this.composeWithJHipster('jhipster-micronaut:micronaut:data-relational');
+        }
         await this.composeWithJHipster('jhipster:java:i18n');
         await this.composeWithJHipster('jhipster:java:domain');
         await this.composeWithJHipster('jhipster:java-simple-application:code-quality');
@@ -128,32 +137,11 @@ export default class extends BaseApplicationGenerator {
         // Used by micronaut-cache.
         application.javaDependencies.ehcache = application.javaManagedProperties['ehcache.version'];
       },
-      defaults({ applicationDefaults }) {
-        applicationDefaults({
-          saveUserSnapshot: ({ applicationTypeMicroservice, authenticationTypeOauth2, hasRelationshipWithBuiltInUser, dto }) =>
-            Boolean(applicationTypeMicroservice && authenticationTypeOauth2 && hasRelationshipWithBuiltInUser && dto === 'no'),
-        });
-      },
     });
   }
 
   get [BaseApplicationGenerator.PREPARING]() {
     return this.asPreparingTaskGroup({
-      defaults({ application }) {
-        if (application.databaseTypeSql) {
-          prepareSqlApplicationProperties({ application });
-        }
-      },
-      prepareForTemplates({ application }) {
-        // Workaround
-        application.MN_CONSTANTS = mnConstants;
-        // Add liquibase h2 database references.
-        application.liquibaseAddH2Properties = true;
-        Object.assign(application, {
-          useNpmWrapper: application.clientFrameworkAny && !application.skipClient,
-        });
-      },
-
       addLogNeedles({ source, application }) {
         source.addIntegrationTestAnnotation = ({ package: packageName, annotation }) =>
           this.editFile(this.destinationPath(`${application.javaPackageTestDir}IntegrationTest.java`), content =>
@@ -179,18 +167,6 @@ export default class extends BaseApplicationGenerator {
     });
   }
 
-  get [BaseApplicationGenerator.DEFAULT]() {
-    return this.asDefaultTaskGroup({
-      relationships({ entities }) {
-        // Kept for the sections of the class of the entity, see writeMicronautServerFiles.
-        this.entitiesWithContentTypeFields = entities;
-        for (const entity of entities) {
-          entity.fieldsContainOwnerManyToMany = entity => entity.relationships.some(rel => rel.ownerSide && rel.relationshipManyToMany);
-        }
-      },
-    });
-  }
-
   get [BaseApplicationGenerator.WRITING]() {
     return this.asWritingTaskGroup({
       ...writeFiles.call(this),
@@ -202,14 +178,6 @@ export default class extends BaseApplicationGenerator {
       async writeMicronautServerFiles({ application, entities }) {
         const rootTemplatesPath = application.reactive ? ['reactive', ''] : undefined;
         for (const entity of entities.filter(entity => !entity.skipServer && !entity.builtIn)) {
-          // The entities of this task come without the content type fields of the blobs, which the templates of the
-          // blueprint write from the blob; the partials of JHipster write them from the field itself.
-          const entityWithContentTypeFields = this.entitiesWithContentTypeFields.find(({ name }) => name === entity.name);
-          this.writeFiles({
-            sections: entityDomainFiles,
-            context: { ...application, ...entityWithContentTypeFields },
-            rootTemplatesPath,
-          });
           this.writeFiles({
             sections: entityFiles,
             context: { ...application, ...entity },

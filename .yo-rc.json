@@ -64,13 +64,31 @@
       },
       "micronaut:bootstrap": {
         "command": false,
-        "priorities": [],
+        "priorities": ["loading", "preparing", "default", "preparingEachEntity"],
         "sbs": true,
         "written": true
       },
       "micronaut:cache": {
         "command": false,
         "priorities": ["preparing", "writing", "postWriting"],
+        "sbs": false,
+        "written": true
+      },
+      "micronaut:data-relational": {
+        "command": false,
+        "priorities": ["writingEntities"],
+        "sbs": false,
+        "written": true
+      },
+      "micronaut:oauth2": {
+        "command": false,
+        "priorities": ["writing"],
+        "sbs": false,
+        "written": true
+      },
+      "micronaut:user-management": {
+        "command": false,
+        "priorities": ["writing"],
         "sbs": false,
         "written": true
       },

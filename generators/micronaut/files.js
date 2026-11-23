@@ -23,14 +23,6 @@ import {
   javaTestResourceTemplatesBlock,
 } from 'generator-jhipster/generators/java/support';
 
-/* Constants use throughout */
-
-/* TODO: Do a PR in the parent JHipster project to export and re-use here as well in order to have a single source of truth!!!
-const TEST_DIR = constants.TEST_DIR;
-*/
-const shouldSkipUserManagement = generator =>
-  generator.skipUserManagement && (generator.applicationType !== 'monolith' || generator.authenticationType !== 'oauth2');
-
 /**
  * The default is to use a file path string. It implies use of the template method.
  * For any other config an object { file:.., method:.., template:.. } can be used
@@ -44,14 +36,6 @@ export const serverFiles = {
     }),
     javaMainResourceTemplatesBlock({
       templates: [{ file: 'templates/error.html', renameTo: () => 'views/error.html' }],
-    }),
-    javaMainResourceTemplatesBlock({
-      condition: generator => !generator.skipUserManagement,
-      templates: [
-        { file: 'templates/mail/activationEmail.html', renameTo: () => 'views/mail/activationEmail.html' },
-        { file: 'templates/mail/creationEmail.html', renameTo: () => 'views/mail/creationEmail.html' },
-        { file: 'templates/mail/passwordResetEmail.html', renameTo: () => 'views/mail/passwordResetEmail.html' },
-      ],
     }),
   ],
   micronautResources: [
@@ -70,10 +54,6 @@ export const serverFiles = {
     }),
     javaTestResourceTemplatesBlock({
       templates: [{ file: 'logback.xml' }, { file: 'application-test.yml' }],
-    }),
-    javaMainResourceTemplatesBlock({
-      condition: generator => !generator.skipUserManagement,
-      templates: [{ file: 'views/mail/testEmail.html', transform: false }],
     }),
   ],
   serverMicroserviceAndGateway: [
@@ -114,18 +94,6 @@ export const serverFiles = {
       templates: ['RedisTestContainerExtension.java'],
     }),
   ],
-  serverJavaDomain: [
-    javaMainPackageTemplatesBlock({
-      condition: generator => !generator.skipUserManagement || generator.authenticationTypeOauth2,
-      templates: ['domain/Authority.java', 'domain/User.java'],
-    }),
-  ],
-  serverJavaRepository: [
-    javaMainPackageTemplatesBlock({
-      condition: generator => !generator.skipUserManagement || generator.authenticationTypeOauth2,
-      templates: ['repository/AuthorityRepository.java', 'repository/UserRepository.java'],
-    }),
-  ],
   serverJavaOpenApi: [
     javaMainPackageTemplatesBlock({
       templates: ['web/rest/SwaggerResource.java'],
@@ -140,41 +108,10 @@ export const serverFiles = {
         'security/SecurityHeaderFilter.java',
       ],
     }),
-    javaMainPackageTemplatesBlock({
-      condition: generator => !generator.skipUserManagement || generator.authenticationTypeOauth2,
-      templates: ['security/Logout.java', 'security/UserNotActivatedException.java'],
-    }),
-    javaMainPackageTemplatesBlock({
-      condition: generator => generator.authenticationTypeOauth2,
-      templates: [
-        'security/ApiLogoutController.java',
-        'security/JHipsterOpenIdUserDetailsMapper.java',
-        'security/JHipsterEndSessionEndpoint.java',
-      ],
-    }),
-    javaMainPackageTemplatesBlock({
-      condition: generator => !generator.skipUserManagement && generator.authenticationType !== 'oauth2',
-      templates: ['security/PasswordEncoder.java', 'security/BcryptPasswordEncoder.java', 'security/DatabaseAuthenticationProvider.java'],
-    }),
   ],
   serverJavaService: [
     javaMainPackageTemplatesBlock({
       templates: ['service/util/RandomUtil.java'],
-    }),
-    javaMainPackageTemplatesBlock({
-      condition: generator => !generator.skipUserManagement,
-      templates: [
-        'service/dto/PasswordChangeDTO.java',
-        'service/mapper/UserMapper.java',
-        'service/MailSenderFactory.java',
-        'service/MailService.java',
-      ],
-    }),
-    javaMainPackageTemplatesBlock({
-      condition: ctx => ctx.generateBuiltInUserEntity,
-      renameTo: (data, file) =>
-        file.replace('/UserDTO.java', `/${data.user.dtoClass}.java`).replace('/AdminUserDTO.java', `/${data.user.adminUserDto}.java`),
-      templates: ['service/UserService.java', 'service/dto/UserDTO.java', 'service/dto/AdminUserDTO.java'],
     }),
   ],
   serverJavaUtil: [
@@ -198,31 +135,7 @@ export const serverFiles = {
       ],
     }),
     javaMainPackageTemplatesBlock({
-      condition: generator => !generator.skipUserManagement,
-      templates: [
-        // Handlers
-        'web/rest/errors/EmailAlreadyUsedException.java',
-        'web/rest/errors/EmailNotFoundException.java',
-        'web/rest/errors/InvalidPasswordException.java',
-        'web/rest/errors/LoginAlreadyUsedException.java',
-        'web/rest/vm/KeyAndPasswordVM.java',
-        'web/rest/vm/LoginVM.java',
-        'web/rest/vm/ManagedUserVM.java',
-        // Base rest pkg
-        'web/rest/ClientForwardController.java',
-        'web/rest/UserResource.java',
-      ],
-    }),
-    javaMainPackageTemplatesBlock({
-      condition: generator => generator.generateBuiltInUserEntity,
-      templates: ['web/rest/PublicUserResource.java'],
-    }),
-    javaMainPackageTemplatesBlock({
-      condition: generator => !generator.skipUserManagement || generator.authenticationTypeOauth2,
-      templates: ['web/rest/AccountResource.java'],
-    }),
-    javaMainPackageTemplatesBlock({
-      condition: generator => !generator.skipClient && !generator.reactive,
+      condition: generator => !generator.skipUserManagement || (!generator.skipClient && !generator.reactive),
       templates: ['web/rest/ClientForwardController.java'],
     }),
   ],
@@ -234,24 +147,6 @@ export const serverFiles = {
   serverJavaSecurityTest: [
     javaTestPackageTemplatesBlock({
       templates: ['security/SecurityUtilsUnitTest.java', 'security/SecurityHeaderFilterTest.java'],
-    }),
-    javaTestPackageTemplatesBlock({
-      condition: generator => !generator.skipUserManagement,
-      templates: ['security/jwt/JWTFilterTest.java'],
-    }),
-    javaTestPackageTemplatesBlock({
-      condition: generator => !shouldSkipUserManagement(generator) && generator.authenticationType !== 'oauth2',
-      templates: ['security/DomainUserDetailsServiceIT.java'],
-    }),
-  ],
-  serverJavaServiceTest: [
-    javaTestPackageTemplatesBlock({
-      condition: generator => !generator.skipUserManagement,
-      templates: ['service/mapper/UserMapperIT.java', 'service/MailServiceIT.java'],
-    }),
-    javaTestPackageTemplatesBlock({
-      condition: generator => !shouldSkipUserManagement(generator),
-      templates: ['service/UserServiceIT.java'],
     }),
   ],
   serverJavaRestTest: [
@@ -266,14 +161,6 @@ export const serverFiles = {
     javaTestPackageTemplatesBlock({
       condition: generator => !generator.skipClient,
       templates: ['web/rest/ClientForwardControllerIT.java'],
-    }),
-    javaTestPackageTemplatesBlock({
-      condition: generator => !generator.skipUserManagement,
-      templates: ['web/rest/AccountResourceIT.java', 'web/rest/UserResourceIT.java'],
-    }),
-    javaTestPackageTemplatesBlock({
-      condition: generator => !generator.skipUserManagement && generator.authenticationType !== 'oauth2',
-      templates: ['web/rest/UserJWTControllerIT.java'],
     }),
   ],
   serverBuild: [

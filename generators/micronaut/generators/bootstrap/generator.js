@@ -1,4 +1,7 @@
 import BaseApplicationGenerator from 'generator-jhipster/generators/base-application';
+import { prepareSqlApplicationProperties } from 'generator-jhipster/generators/spring-boot/generators/data-relational/support';
+
+import mnConstants from '../../../constants.cjs';
 
 export default class extends BaseApplicationGenerator {
   constructor(args, opts, features) {
@@ -10,7 +13,7 @@ export default class extends BaseApplicationGenerator {
   }
 
   get [BaseApplicationGenerator.LOADING]() {
-    return this.asPreparingTaskGroup({
+    return this.asLoadingTaskGroup({
       async preparingMicronaut({ applicationDefaults }) {
         applicationDefaults({
           backendTypeJavaAny: true,
@@ -24,6 +27,8 @@ export default class extends BaseApplicationGenerator {
           hipsterName: 'Micronaut Hipster',
           hipsterProductName: 'MHipster',
           hipsterProjectLink: 'https://github.com/jhipster/generator-jhipster-micronaut',
+          saveUserSnapshot: ({ applicationTypeMicroservice, authenticationTypeOauth2, hasRelationshipWithBuiltInUser, dto }) =>
+            Boolean(applicationTypeMicroservice && authenticationTypeOauth2 && hasRelationshipWithBuiltInUser && dto === 'no'),
           // TODO Remove for v9.0.1
           temporaryDir: ({ buildTool }) => {
             switch (buildTool) {
@@ -57,6 +62,30 @@ export default class extends BaseApplicationGenerator {
         if (application.authenticationType === 'oauth2') {
           application.syncUserWithIdp = true;
           application.generateBuiltInUserEntity = true;
+        }
+      },
+      sqlProperties({ application }) {
+        if (application.databaseTypeSql) {
+          prepareSqlApplicationProperties({ application });
+        }
+      },
+      prepareForTemplates({ application }) {
+        // Workaround
+        application.MN_CONSTANTS = mnConstants;
+        // Add liquibase h2 database references.
+        application.liquibaseAddH2Properties = true;
+        Object.assign(application, {
+          useNpmWrapper: application.clientFrameworkAny && !application.skipClient,
+        });
+      },
+    });
+  }
+
+  get [BaseApplicationGenerator.DEFAULT]() {
+    return this.asDefaultTaskGroup({
+      relationships({ entities }) {
+        for (const entity of entities) {
+          entity.fieldsContainOwnerManyToMany = entity => entity.relationships.some(rel => rel.ownerSide && rel.relationshipManyToMany);
         }
       },
     });

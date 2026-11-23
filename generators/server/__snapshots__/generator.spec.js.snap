@@ -47,6 +47,12 @@ exports[`SubGenerator server of micronaut JHipster blueprint > run > should succ
   "mvnw.cmd": {
     "stateCleared": "modified",
   },
+  "npmw": {
+    "stateCleared": "modified",
+  },
+  "npmw.cmd": {
+    "stateCleared": "modified",
+  },
   "package.json": {
     "stateCleared": "modified",
   },
