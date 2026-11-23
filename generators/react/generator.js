@@ -8,22 +8,6 @@ export default class extends BaseApplicationGenerator {
   get [BaseApplicationGenerator.POST_WRITING]() {
     return this.asPostWritingTaskGroup({
       customizeReactForMicronaut({ application: { authenticationTypeJwt, clientSrcDir } }) {
-        // health api
-        this.editFile(`${clientSrcDir}app/modules/administration/health/health.tsx`, content =>
-          content.replaceAll('components', 'details'),
-        );
-
-        // active-profiles api
-        this.editFile(`${clientSrcDir}app/shared/reducers/application-profile.ts`, content =>
-          content.replaceAll('.activeProfiles', "['active-profiles']"),
-        );
-        this.editFile(`${clientSrcDir}app/shared/reducers/application-profile.spec.ts`, content =>
-          content.replaceAll('activeProfiles', "['active-profiles']"),
-        );
-        this.editFile(`${clientSrcDir}app/modules/administration/administration.reducer.spec.ts`, content =>
-          content.replaceAll('activeProfiles', "['active-profiles']"),
-        );
-
         if (authenticationTypeJwt) {
           // authentication api
           this.editFile(`${clientSrcDir}app/shared/reducers/authentication.spec.ts`, content =>

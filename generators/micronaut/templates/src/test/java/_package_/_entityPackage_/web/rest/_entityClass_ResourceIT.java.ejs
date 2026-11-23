@@ -69,6 +69,7 @@ import <%= packageName %>.domain.<%= relationship.otherEntity.persistClass %>;
 import <%= packageName %>.repository.UserRepository;
 <%_ } _%>
 import <%= packageName %>.repository.<%= entityClass %>Repository;
+import <%= packageName %>.test.util.TestUtil;
 
 import io.micronaut.context.annotation.Property;
 import io.micronaut.core.type.Argument;
@@ -124,7 +125,7 @@ import <%= packageName %>.service.mapper.<%= entityClass %>Mapper;
 import static org.assertj.core.api.Assertions.assertThat;
 
 <%_ if (databaseType === 'couchbase') { _%>
-    import static <%= packageName %>.web.rest.TestUtil.mockAuthentication;
+    import static <%= packageName %>.test.util.TestUtil.mockAuthentication;
 <%_ } _%>
 
 <%_ for (idx in fields) { if (fields[idx].id) continue; if (fields[idx].fieldIsEnum === true) { _%>import <%= packageName %>.domain.enumeration.<%= fields[idx].fieldType %>;

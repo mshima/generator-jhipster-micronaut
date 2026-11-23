@@ -260,7 +260,7 @@ export const serverFiles = {
         'web/rest/errors/ExceptionTranslatorIT.java',
         'web/rest/errors/ExceptionTranslatorTestController.java',
         'web/rest/errors/TestDTO.java',
-        'web/rest/TestUtil.java',
+        'test/util/TestUtil.java',
       ],
     }),
     javaTestPackageTemplatesBlock({

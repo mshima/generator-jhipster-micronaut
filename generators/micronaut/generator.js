@@ -11,7 +11,7 @@ import { createBase64Secret } from 'generator-jhipster/utils';
 import mnConstants from '../constants.cjs';
 
 import { serverTestFrameworkChoices } from './command.js';
-import { entityFiles } from './entity-files.js';
+import { entityDomainFiles, entityFiles } from './entity-files.js';
 import { writeFiles } from './files.js';
 
 export default class extends BaseApplicationGenerator {
@@ -24,7 +24,7 @@ export default class extends BaseApplicationGenerator {
       // For error.html file
       this.fetchFromInstalledJHipster('spring-boot/templates'),
       // For messages.properties files
-      this.fetchFromInstalledJHipster('java/generators/i18n/templates'),
+      this.fetchFromInstalledJHipster('server/generators/i18n/templates'),
       // For _persistClass_.java.jhi.hibernate_cache/_persistClass_.java.jhi.jakarta_persistence file
       this.fetchFromInstalledJHipster('spring-boot/generators/data-relational/templates'),
       // For _global_partials_entity_/field_validators file
@@ -182,6 +182,8 @@ export default class extends BaseApplicationGenerator {
   get [BaseApplicationGenerator.DEFAULT]() {
     return this.asDefaultTaskGroup({
       relationships({ entities }) {
+        // Kept for the sections of the class of the entity, see writeMicronautServerFiles.
+        this.entitiesWithContentTypeFields = entities;
         for (const entity of entities) {
           entity.fieldsContainOwnerManyToMany = entity => entity.relationships.some(rel => rel.ownerSide && rel.relationshipManyToMany);
         }
@@ -200,6 +202,14 @@ export default class extends BaseApplicationGenerator {
       async writeMicronautServerFiles({ application, entities }) {
         const rootTemplatesPath = application.reactive ? ['reactive', ''] : undefined;
         for (const entity of entities.filter(entity => !entity.skipServer && !entity.builtIn)) {
+          // The entities of this task come without the content type fields of the blobs, which the templates of the
+          // blueprint write from the blob; the partials of JHipster write them from the field itself.
+          const entityWithContentTypeFields = this.entitiesWithContentTypeFields.find(({ name }) => name === entity.name);
+          this.writeFiles({
+            sections: entityDomainFiles,
+            context: { ...application, ...entityWithContentTypeFields },
+            rootTemplatesPath,
+          });
           this.writeFiles({
             sections: entityFiles,
             context: { ...application, ...entity },

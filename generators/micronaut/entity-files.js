@@ -24,13 +24,12 @@ const TEST_DIR = 'src/test/';
  * The default is to use a file path string. It implies use of the template method.
  * For any other config an object { file:.., method:.., template:.. } can be used
  */
-export const entityFiles = {
+/**
+ * The sections of the class of the entity, partials of generator-jhipster: they write the content type of a blob from
+ * its own field, so they are rendered with every field of the entity.
+ */
+export const entityDomainFiles = {
   domain: [
-    javaMainPackageTemplatesBlock({
-      condition: data => !data.reactive && data.databaseTypeSql && data.prodDatabaseTypePostgresql && data.anyFieldHasTextContentType,
-      relativePath: '_entityPackage_/',
-      templates: ['domain/_persistClass_.java.jhi.micronaut'],
-    }),
     javaMainPackageTemplatesBlock({
       condition: generator => generator.databaseTypeSql && !generator.reactive,
       relativePath: '_entityPackage_/',
@@ -42,6 +41,9 @@ export const entityFiles = {
       templates: ['domain/_persistClass_.java.jhi.hibernate_cache'],
     }),
   ],
+};
+
+export const entityFiles = {
   rest: [
     javaMainPackageTemplatesBlock({
       relativePath: '_entityPackage_/',

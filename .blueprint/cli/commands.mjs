@@ -23,7 +23,7 @@ const defaultCommands = {
     blueprint: '@jhipster/jhipster-dev',
   },
   'github-build-matrix': {
-    desc: 'Build a matrix of jobs for github actions',
+    desc: 'Build a matrix of jobs for GitHub Actions',
     blueprint: '@jhipster/jhipster-dev',
   },
 };

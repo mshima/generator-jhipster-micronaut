@@ -48,6 +48,13 @@ export default class extends BaseApplicationGenerator {
             JDBC_PASSWORD: application.prodDatabasePassword,
           });
         }
+        if (application.cacheProviderRedis) {
+          // generator-jhipster gives the cache environment to a Spring Boot application only.
+          mutateData(dockerApplicationEnvironment, {
+            JHIPSTER_CACHE_REDIS_SERVER: 'redis://redis:6379',
+            JHIPSTER_CACHE_REDIS_CLUSTER: false,
+          });
+        }
         if (application.authenticationTypeOauth2) {
           const clientId = application.applicationTypeMicroservice ? 'internal' : 'web_app';
           mutateData(dockerApplicationEnvironment, {

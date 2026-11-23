@@ -1,8 +1,9 @@
 import chalk from 'chalk';
 import { asCommand } from 'generator-jhipster';
+import { command as serverCommand } from 'generator-jhipster/generators/server';
 import { command as springBootCommand } from 'generator-jhipster/generators/spring-boot';
 
-const { syncUserWithIdp, defaultPackaging } = springBootCommand.configs;
+const { jwtSecretKey, syncUserWithIdp, defaultPackaging } = springBootCommand.configs;
 
 const prodDatabaseTypeChoices = [
   { value: 'postgresql', name: 'PostgreSQL' },
@@ -23,6 +24,7 @@ export const serverTestFrameworkChoices = [{ name: 'Gatling', value: 'gatling' }
 export default asCommand({
   configs: {
     serverPort: {
+      ...springBootCommand.configs.serverPort,
       description: 'Server port',
       cli: {
         type: Number,
@@ -37,6 +39,7 @@ export default asCommand({
       scope: 'storage',
     },
     serviceDiscoveryType: {
+      ...springBootCommand.configs.serviceDiscoveryType,
       description: 'Service discovery',
       cli: {
         type: String,
@@ -55,6 +58,7 @@ export default asCommand({
       scope: 'storage',
     },
     authenticationType: {
+      ...springBootCommand.configs.authenticationType,
       description: 'Authentication type',
       cli: {
         type: String,
@@ -70,8 +74,10 @@ export default asCommand({
       choices: authenticationTypeChoices,
       scope: 'storage',
     },
+    jwtSecretKey,
     syncUserWithIdp,
     databaseType: {
+      ...springBootCommand.configs.databaseType,
       cli: {
         type: String,
         hide: true,
@@ -80,6 +86,7 @@ export default asCommand({
       scope: 'storage',
     },
     prodDatabaseType: {
+      ...springBootCommand.configs.prodDatabaseType,
       description: 'Production database',
       cli: {
         type: String,
@@ -94,6 +101,7 @@ export default asCommand({
       scope: 'storage',
     },
     devDatabaseType: {
+      ...springBootCommand.configs.devDatabaseType,
       description: 'Development database',
       cli: {
         type: String,
@@ -111,6 +119,7 @@ export default asCommand({
       scope: 'storage',
     },
     cacheProvider: {
+      ...springBootCommand.configs.cacheProvider,
       description: 'Cache provider',
       cli: {
         type: String,
@@ -135,6 +144,7 @@ export default asCommand({
       scope: 'storage',
     },
     enableHibernateCache: {
+      ...springBootCommand.configs.enableHibernateCache,
       description: 'Hibernate 2nd level cache',
       cli: {
         type: Boolean,
@@ -149,6 +159,7 @@ export default asCommand({
       scope: 'storage',
     },
     serverTestFrameworks: {
+      ...springBootCommand.configs.serverTestFrameworks,
       description: 'Server test frameworks',
       cli: {
         type: Array,
@@ -161,6 +172,7 @@ export default asCommand({
       scope: 'storage',
     },
     messageBroker: {
+      ...springBootCommand.configs.messageBroker,
       description: 'Message broker',
       cli: {
         type: String,
@@ -176,6 +188,7 @@ export default asCommand({
       scope: 'storage',
     },
     searchEngine: {
+      ...serverCommand.configs.searchEngine,
       description: 'Search engine',
       cli: {
         type: String,
@@ -191,6 +204,7 @@ export default asCommand({
       scope: 'storage',
     },
     enableSwaggerCodegen: {
+      ...serverCommand.configs.enableSwaggerCodegen,
       description: 'API first development using OpenAPI-generator',
       cli: {
         type: Boolean,
@@ -204,4 +218,9 @@ export default asCommand({
     },
     defaultPackaging,
   },
+  // The entity options of the JDL (service, search) a Micronaut application takes.
+  entity: springBootCommand.entity,
+  // The commands whose options the generator loads, the ones of the generators it depends on: without them the JDL
+  // does not know their options (buildTool, packageName, filter).
+  import: ['java', 'liquibase', 'docker', 'jhipster:spring-boot:data-relational'],
 });

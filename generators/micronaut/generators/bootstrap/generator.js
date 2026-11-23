@@ -61,4 +61,17 @@ export default class extends BaseApplicationGenerator {
       },
     });
   }
+
+  get [BaseApplicationGenerator.PREPARING_EACH_ENTITY]() {
+    return this.asPreparingEachEntityTaskGroup({
+      authorityClient({ application, entity }) {
+        if (entity.builtInAuthority) {
+          // generator-jhipster generates the client of the Authority entity, which the user management screens read,
+          // for a Spring Boot backend only.
+          entity.skipClient =
+            (application.clientFrameworkReact || application.clientFrameworkVue) && application.applicationTypeMicroservice;
+        }
+      },
+    });
+  }
 }
