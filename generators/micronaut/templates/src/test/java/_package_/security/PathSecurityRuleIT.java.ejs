@@ -62,7 +62,9 @@ public class PathSecurityRuleIT {
             "/api/nothing",
             "/api/admin/nothing",
             "/management/nothing",
-            "/v3/api-docs"
+            "/v3/api-docs"<% if (authenticationTypeOauth2 && applicationTypeMicroservice) { %>,
+            "/oauth2/authorization/oidc",
+            "/logout"<% } %>
         )) {
             HttpResponse<?> response = exchange(client, HttpRequest.GET(path));
 
@@ -102,7 +104,24 @@ public class PathSecurityRuleIT {
         HttpResponse<Map> response = exchange(client, HttpRequest.GET("/.well-known/oauth-protected-resource"), Map.class);
 
         assertThat(response.status().getCode()).isEqualTo(HttpStatus.OK.getCode());
-        assertThat(response.body()).containsEntry("resource", "http://localhost:" + server.getPort());
+        assertThat(response.body())
+            .containsEntry("resource", "http://localhost:" + server.getPort())
+            .containsEntry("bearer_methods_supported", List.of("header"))
+            .containsEntry("tls_client_certificate_bound_access_tokens", false);
+        assertThat(response.header(HttpHeaders.CACHE_CONTROL)).isEqualTo("no-cache, no-store, max-age=0, must-revalidate");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    public void protectedResourceMetadataOfAResourceIsOpen() {
+        HttpResponse<Map> response = exchange(
+            client,
+            HttpRequest.GET("/.well-known/oauth-protected-resource/api/path-security-test").bearerAuth("invalid"),
+            Map.class
+        );
+
+        assertThat(response.status().getCode()).isEqualTo(HttpStatus.OK.getCode());
+        assertThat(response.body()).containsEntry("resource", "http://localhost:" + server.getPort() + "/api/path-security-test");
     }
 
 <%_ } _%>

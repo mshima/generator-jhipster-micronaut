@@ -237,14 +237,7 @@ export default class extends BaseApplicationGenerator {
           },
           {
             condition: application.cacheProvider === 'hazelcast',
-            dependencies: [
-              { groupId: 'com.hazelcast', artifactId: 'hazelcast' },
-              { groupId: 'com.hazelcast', artifactId: 'hazelcast-spring' },
-            ],
-          },
-          {
-            condition: application.cacheProvider === 'hazelcast' && application.enableHibernateCache,
-            dependencies: [{ groupId: 'com.hazelcast', artifactId: 'hazelcast-hibernate53' }],
+            dependencies: [{ groupId: 'com.hazelcast', artifactId: 'hazelcast' }],
           },
           {
             condition: application.cacheProvider === 'infinispan',
@@ -335,7 +328,7 @@ export default class extends BaseApplicationGenerator {
           }
 
           // Gradle-specific hibernate-jcache
-          if (application.enableHibernateCache && ['redis', 'ehcache', 'caffeine'].includes(application.cacheProvider)) {
+          if (application.enableHibernateCache && ['redis', 'ehcache', 'caffeine', 'hazelcast'].includes(application.cacheProvider)) {
             source.addGradleDependency({
               groupId: 'org.hibernate.orm',
               artifactId: 'hibernate-jcache',

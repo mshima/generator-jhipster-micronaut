@@ -47,8 +47,6 @@ export default class extends BaseApplicationGenerator {
           hipsterName: 'Micronaut Hipster',
           hipsterProductName: 'MHipster',
           hipsterProjectLink: 'https://github.com/jhipster/generator-jhipster-micronaut',
-          saveUserSnapshot: ({ applicationTypeMicroservice, authenticationTypeOauth2, hasRelationshipWithBuiltInUser, dto }) =>
-            Boolean(applicationTypeMicroservice && authenticationTypeOauth2 && hasRelationshipWithBuiltInUser && dto === 'no'),
           // TODO Remove for v9.0.1
           temporaryDir: ({ buildTool }) => {
             switch (buildTool) {
@@ -78,10 +76,24 @@ export default class extends BaseApplicationGenerator {
 
   get [BaseApplicationGenerator.PREPARING]() {
     return this.asPreparingTaskGroup({
-      configure({ application }) {
-        if (application.authenticationType === 'oauth2') {
-          application.syncUserWithIdp = true;
-          application.generateBuiltInUserEntity = true;
+      refuseUsersOfItsOwnWithOauth2({ application }) {
+        if (!application.authenticationTypeOauth2) return;
+        // With OAuth2 the users are the ones of the identity provider: the application keeps no user of its own, so an
+        // entity cannot be related to User nor to Authority (backend parity contract, decision 8).
+        const related = this.getExistingEntities()
+          .filter(({ definition }) =>
+            (definition.relationships ?? []).some(({ otherEntityName }) => ['user', 'authority'].includes(otherEntityName.toLowerCase())),
+          )
+          .map(({ name }) => name);
+        if (related.length > 0 || this.jhipsterConfig.syncUserWithIdp) {
+          throw new Error(
+            `${related.length > 0 ? `The entities ${related.join(', ')} are related to User or Authority` : 'syncUserWithIdp is set'}: with OAuth2, by design, the application keeps no user of its own (the users are the ones of the identity provider), so neither an entity related to User or Authority nor syncUserWithIdp is supported. Relationships with User and Authority are supported with the JWT and session authentications.`,
+          );
+        }
+        if (this.jhipsterConfig.skipUserManagement === false) {
+          throw new Error(
+            'skipUserManagement is false: with OAuth2 the users are the ones of the identity provider, so the application has no user management of its own (its users, their passwords, registration and administration). The user management of the blueprint is for the JWT and session authentications; with OAuth2 leave skipUserManagement unset or true.',
+          );
         }
       },
       sqlProperties({ application }) {

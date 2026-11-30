@@ -1,0 +1,133 @@
+package <%= packageName %>.config;
+
+import io.micronaut.context.event.BeanCreatedEvent;
+import io.micronaut.context.event.BeanCreatedEventListener;
+import jakarta.inject.Singleton;
+import java.math.BigDecimal;
+import java.time.temporal.Temporal;
+import java.time.temporal.TemporalAmount;
+import tools.jackson.core.JsonParser;
+import tools.jackson.databind.BeanDescription;
+import tools.jackson.databind.DeserializationConfig;
+import tools.jackson.databind.DeserializationContext;
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.JavaType;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ValueDeserializer;
+import tools.jackson.databind.cfg.CoercionAction;
+import tools.jackson.databind.cfg.CoercionInputShape;
+import tools.jackson.databind.cfg.EnumFeature;
+import tools.jackson.databind.deser.ValueDeserializerModifier;
+import tools.jackson.databind.deser.std.DelegatingDeserializer;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.module.SimpleModule;
+import tools.jackson.databind.type.LogicalType;
+
+/**
+ * The JSON type of a value read from a request is the one of its property: a value of another type is refused, not
+ * converted. A {@link Long} and a {@link BigDecimal} are the exception, read from a number or from a text (RFC 7493,
+ * section 2.2: a number beyond the precision of a double is sent as a text). A date, a time or a duration is read
+ * from a text only, not from a number of seconds.
+ *
+ * <p>The answers of the JHipster Registry (Eureka and its config server), read by the clients of Micronaut Discovery,
+ * are not requests: they are read as Jackson reads them by default, their booleans and their numbers being texts.
+ */
+@Singleton
+public class JsonTypesConfiguration implements BeanCreatedEventListener<JsonMapper.Builder> {
+
+    private static final String DISCOVERY_PACKAGE = "io.micronaut.discovery.";
+
+    private static final JsonMapper REGISTRY_MAPPER = JsonMapper.builder()
+        .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+        .build();
+
+    @Override
+    public JsonMapper.Builder onCreated(BeanCreatedEvent<JsonMapper.Builder> event) {
+        return event
+            .getBean()
+            .disable(DeserializationFeature.ACCEPT_FLOAT_AS_INT)
+            .enable(EnumFeature.FAIL_ON_NUMBERS_FOR_ENUMS)
+            .withCoercionConfig(LogicalType.Integer, config ->
+                config
+                    .setCoercion(CoercionInputShape.String, CoercionAction.Fail)
+                    .setCoercion(CoercionInputShape.Float, CoercionAction.Fail)
+            )
+            .withCoercionConfig(LogicalType.Float, config -> config.setCoercion(CoercionInputShape.String, CoercionAction.Fail))
+            .withCoercionConfig(LogicalType.Boolean, config ->
+                config
+                    .setCoercion(CoercionInputShape.String, CoercionAction.Fail)
+                    .setCoercion(CoercionInputShape.Integer, CoercionAction.Fail)
+            )
+            .withCoercionConfig(LogicalType.Textual, config ->
+                config
+                    .setCoercion(CoercionInputShape.Integer, CoercionAction.Fail)
+                    .setCoercion(CoercionInputShape.Float, CoercionAction.Fail)
+                    .setCoercion(CoercionInputShape.Boolean, CoercionAction.Fail)
+            )
+            .withCoercionConfig(Long.class, config -> config.setCoercion(CoercionInputShape.String, CoercionAction.TryConvert))
+            .withCoercionConfig(BigDecimal.class, config -> config.setCoercion(CoercionInputShape.String, CoercionAction.TryConvert))
+            .addModule(new SimpleModule("json-types").setDeserializerModifier(new JsonTypesOfRequests()));
+    }
+
+    /**
+     * The deserializers of the dates, the times and the durations read a number as an epoch or a number of seconds,
+     * with no configuration to refuse it: they are wrapped by one that refuses a number. The answers of the registry
+     * are read by a mapper of their own.
+     */
+    private static final class JsonTypesOfRequests extends ValueDeserializerModifier {
+
+        @Override
+        public ValueDeserializer<?> modifyDeserializer(
+            DeserializationConfig config,
+            BeanDescription.Supplier beanDesc,
+            ValueDeserializer<?> deserializer
+        ) {
+            Class<?> type = beanDesc.getBeanClass();
+            if (type.getName().startsWith(DISCOVERY_PACKAGE)) {
+                return new RegistryAnswerDeserializer(beanDesc.getType());
+            }
+            if (Temporal.class.isAssignableFrom(type) || TemporalAmount.class.isAssignableFrom(type)) {
+                return new TextOnlyDeserializer(deserializer);
+            }
+            return deserializer;
+        }
+    }
+
+    private static final class TextOnlyDeserializer extends DelegatingDeserializer {
+
+        private TextOnlyDeserializer(ValueDeserializer<?> delegatee) {
+            super(delegatee);
+        }
+
+        @Override
+        protected ValueDeserializer<?> newDelegatingInstance(ValueDeserializer<?> newDelegatee) {
+            return new TextOnlyDeserializer(newDelegatee);
+        }
+
+        @Override
+        public Object deserialize(JsonParser parser, DeserializationContext context) {
+            if (parser.currentToken() != null && parser.currentToken().isNumeric()) {
+                return context.handleUnexpectedToken(handledType(), parser);
+            }
+            return super.deserialize(parser, context);
+        }
+    }
+
+    /**
+     * An answer of the JHipster Registry, read by a mapper of the defaults of Jackson.
+     */
+    private static final class RegistryAnswerDeserializer extends ValueDeserializer<Object> {
+
+        private final JavaType type;
+
+        private RegistryAnswerDeserializer(JavaType type) {
+            this.type = type;
+        }
+
+        @Override
+        public Object deserialize(JsonParser parser, DeserializationContext context) {
+            JsonNode tree = context.readTree(parser);
+            return REGISTRY_MAPPER.treeToValue(tree, type);
+        }
+    }
+}

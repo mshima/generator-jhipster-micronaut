@@ -2,12 +2,15 @@ package <%= packageName %>.web.rest;
 
 import <%= packageName %>.domain.NotSortable;
 import <%= packageName %>.web.rest.errors.BadRequestAlertException;
+import io.micronaut.data.model.Pageable;
 import io.micronaut.data.model.Sort;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.time.temporal.Temporal;
 import java.time.temporal.TemporalAmount;
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -19,10 +22,14 @@ import java.util.concurrent.ConcurrentHashMap;
  * An entity is sorted by its own columns and by the columns of an entity it is related to by a to-one relationship,
  * one level only ({@code relationship.column}). It is not sorted by a collection, a binary, a relationship alone, a
  * deeper path, a property marked {@link NotSortable} or a text that is not a property.
+ * <p>
+ * A page has always a unique order: the id of the entity ends its sort, so that a record is in one page only.
  */
 public final class SortValidator {
 
     private static final Map<String, Boolean> SORTABLE_PROPERTIES = new ConcurrentHashMap<>();
+
+    private static final Map<Class<?>, Optional<String>> ID_PROPERTIES = new ConcurrentHashMap<>();
 
     private SortValidator() {}
 
@@ -43,6 +50,45 @@ public final class SortValidator {
             .ifPresent(property -> {
                 throw new BadRequestAlertException("Invalid sort property: " + property, entityName, "notsortable");
             });
+    }
+
+    /**
+     * Checks that the entity can be sorted by every property of the sort of a page, and gives the page with a unique
+     * order: the id of the entity added as the last property of its sort, when the sort does not have it.
+     *
+     * @param entityClass the class of the entity.
+     * @param pageable the page.
+     * @param entityName the name of the entity in the error.
+     * @return the page, sorted by the id last.
+     * @throws BadRequestAlertException for the first property the entity cannot be sorted by.
+     */
+    public static Pageable checkSortable(Class<?> entityClass, Pageable pageable, String entityName) {
+        Sort sort = pageable.getSort();
+        checkSortable(entityClass, sort, entityName);
+        Optional<String> id = ID_PROPERTIES.computeIfAbsent(entityClass, SortValidator::idProperty);
+        if (
+            id.isEmpty() ||
+            sort
+                .getOrderBy()
+                .stream()
+                .anyMatch(order -> order.getProperty().equals(id.orElseThrow()))
+        ) {
+            return pageable;
+        }
+        List<Sort.Order> orders = new ArrayList<>(sort.getOrderBy());
+        orders.add(Sort.Order.asc(id.orElseThrow()));
+        return Pageable.from(pageable.getNumber(), pageable.getSize(), Sort.of(orders));
+    }
+
+    private static Optional<String> idProperty(Class<?> entityClass) {
+        for (Class<?> current = entityClass; current != null && current != Object.class; current = current.getSuperclass()) {
+            for (Field field : current.getDeclaredFields()) {
+                if (field.isAnnotationPresent(jakarta.persistence.Id.class)) {
+                    return Optional.of(field.getName());
+                }
+            }
+        }
+        return Optional.empty();
     }
 
     private static boolean isSortableProperty(Class<?> entityClass, String property) {

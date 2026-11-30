@@ -1,0 +1,117 @@
+package <%= packageName %>.security.oauth2;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import <%= packageName %>.util.JHipsterProperties;
+import com.nimbusds.jwt.JWTClaimsSet;
+import io.micronaut.http.HttpRequest;
+import io.micronaut.security.token.Claims;
+import io.micronaut.security.token.jwt.generator.claims.JwtClaimsSetAdapter;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+
+/**
+ * Test class for the {@link AudienceValidator}.
+ */
+class AudienceValidatorTest {
+
+    private static final String ISSUER = "http://localhost:9080/realms/jhipster";
+
+    private static final String CALLBACK_URI = "/oauth2/callback{/provider}";
+
+    private final AudienceValidator validator = new AudienceValidator(
+        ISSUER,
+        "",
+        CALLBACK_URI,
+        oauth2(List.of("api://default", "account"))
+    );
+
+    private static JHipsterProperties.Security.Oauth2 oauth2(List<String> audience) {
+        JHipsterProperties.Security.Oauth2 oauth2 = new JHipsterProperties.Security.Oauth2();
+        oauth2.setAudience(audience);
+        return oauth2;
+    }
+
+    private static Claims claims(String issuer, List<String> audience) {
+        JWTClaimsSet.Builder builder = new JWTClaimsSet.Builder().issuer(issuer);
+        if (audience != null) {
+            builder.audience(audience);
+        }
+        return new JwtClaimsSetAdapter(builder.build());
+    }
+
+    @Test
+    void testInvalidAudience() {
+        assertThat(validator.validate(claims(ISSUER, List.of("bar")), null)).isFalse();
+    }
+
+    @Test
+    void testMissingAudience() {
+        assertThat(validator.validate(claims(ISSUER, null), null)).isFalse();
+    }
+
+    @Test
+    void testValidAudience() {
+        assertThat(validator.validate(claims(ISSUER, List.of("api://default")), null)).isTrue();
+        assertThat(validator.validate(claims(ISSUER, List.of("bar", "account")), null)).isTrue();
+    }
+
+    @Test
+    void testTokenOfAnotherIssuerIsLeftToTheOtherValidators() {
+        assertThat(validator.validate(claims("<%= baseName %>", null), null)).isTrue();
+    }
+
+    @Test
+    void testEmptyAudienceIsRefused() {
+        assertThatThrownBy(() -> new AudienceValidator(ISSUER, "", CALLBACK_URI, oauth2(List.of()))).isInstanceOf(
+            IllegalArgumentException.class
+        );
+    }
+
+    @Test
+    void testClientIdIsAcceptedByTheLoginCallback() {
+        AudienceValidator withLogin = new AudienceValidator(ISSUER, "web_app", CALLBACK_URI, oauth2(List.of("account")));
+
+        assertThat(
+            withLogin.validate(claims(ISSUER, List.of("web_app")), HttpRequest.GET("/oauth2/callback/oidc?state=s&code=c"))
+        ).isTrue();
+        assertThat(validator.validate(claims(ISSUER, List.of("web_app")), HttpRequest.GET("/oauth2/callback/oidc"))).isFalse();
+    }
+
+    @Test
+    void testClientIdIsRefusedForABearerTokenOfTheLoginCallback() {
+        // The id token the callback validates comes from the identity provider, never from the request
+        AudienceValidator withLogin = new AudienceValidator(ISSUER, "web_app", CALLBACK_URI, oauth2(List.of("account")));
+
+        assertThat(
+            withLogin.validate(claims(ISSUER, List.of("web_app")), HttpRequest.GET("/oauth2/callback/oidc").bearerAuth("token"))
+        ).isFalse();
+    }
+
+    @Test
+    void testClientIdIsAcceptedWithoutRequest() {
+        // The second validation of the id token of the login callback, by Micronaut Security, has no request
+        AudienceValidator withLogin = new AudienceValidator(ISSUER, "web_app", CALLBACK_URI, oauth2(List.of("account")));
+
+        assertThat(withLogin.validate(claims(ISSUER, List.of("web_app")), null)).isTrue();
+        assertThat(validator.validate(claims(ISSUER, List.of("web_app")), null)).isFalse();
+    }
+
+    @Test
+    void testClientIdIsRefusedByAnotherPath() {
+        AudienceValidator withLogin = new AudienceValidator(ISSUER, "web_app", CALLBACK_URI, oauth2(List.of("account")));
+
+        assertThat(withLogin.validate(claims(ISSUER, List.of("web_app")), HttpRequest.GET("/api/account"))).isFalse();
+        assertThat(withLogin.validate(claims(ISSUER, List.of("web_app")), HttpRequest.GET("/oauth2/callback/another"))).isFalse();
+        assertThat(withLogin.validate(claims(ISSUER, List.of("account")), HttpRequest.GET("/api/account"))).isTrue();
+    }
+
+    @Test
+    void testCallbackPathIsTheConfiguredOne() {
+        AudienceValidator withLogin = new AudienceValidator(ISSUER, "web_app", "/login/callback{/provider}", oauth2(List.of("account")));
+
+        assertThat(withLogin.validate(claims(ISSUER, List.of("web_app")), HttpRequest.GET("/login/callback/oidc"))).isTrue();
+        assertThat(withLogin.validate(claims(ISSUER, List.of("web_app")), HttpRequest.GET("/oauth2/callback/oidc"))).isFalse();
+    }
+}

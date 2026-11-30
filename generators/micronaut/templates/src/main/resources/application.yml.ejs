@@ -56,39 +56,56 @@ micronaut:
     authentication: bearer
 <%_ } else if (authenticationTypeOauth2) { _%>
   <%_ if (applicationTypeMicroservice) { _%>
-    authentication: idtoken
+    # A resource server: the access tokens of the identity provider, validated by its keys and its issuer
+    authentication: bearer
+    token:
+      # The principal of an access token is its preferred_username, as in Spring (PreferredUsernameAuthenticationFactory)
+      name-key: preferred_username
+      jwt:
+        claims-validators:
+          issuer: ${micronaut.security.oauth2.clients.oidc.openid.issuer}
   <%_ } else { _%>
     authentication: cookie
+    token:
+      # The principal of a token is its preferred_username, as in Spring (PreferredUsernameAuthenticationFactory)
+      name-key: preferred_username
   <%_ } _%>
     oauth2:
+  <%_ if (applicationTypeMicroservice) { _%>
+      clients:
+        oidc:
+          # The keys of the identity provider, from its OpenID configuration (discovery); no login
+          grant-type: client_credentials
+          openid:
+            issuer: http://localhost:9080/realms/jhipster
+  <%_ } else { _%>
       enabled: true
       clients:
         oidc:
-  <%_ if (applicationTypeMicroservice) { _%>
-          client-secret: internal
-          client-id: internal
-  <%_ } else { _%>
           client-secret: web_app
           client-id: web_app
-  <%_ } _%>
           openid:
             issuer: http://localhost:9080/realms/jhipster
       login-uri: /oauth2/authorization{/provider}
       callback-uri: /oauth2/callback{/provider}
+  <%_ } _%>
+      # The application answers its own metadata (ProtectedResourceMetadataResource)
+      protected-resource-metadata:
+        enabled: false
 <%_ } _%>
     endpoints:
       login:
-<%_ if (authenticationTypeJwt) { _%>
+<%_ if (authenticationTypeJwt || authenticationTypeOauth2) { _%>
         enabled: false
 <%_ } else { _%>
         enabled: true
         path: /api/authenticate
 <%_ } _%>
-<%_ if (authenticationTypeOauth2) { _%>
+<%_ if (authenticationTypeOauth2 && !applicationTypeMicroservice) { _%>
       logout:
         enabled: true
         get-allowed: true
-<%_ } else if (authenticationTypeJwt) { _%>
+<%_ } else if (authenticationTypeJwt || authenticationTypeOauth2) { _%>
       logout:
         enabled: false
 <%_ } else { _%>
@@ -108,19 +125,6 @@ micronaut:
     io:
       type: fixed
       nThreads: 10
-  server:
-    # By default CORS is disabled. Uncomment to enable.
-    # cors:
-    #   enabled: true
-    #   single-header: true
-    #   configurations:
-    #     default:
-    #       allowed-origins: "*"
-    #       allowed-methods: "*"
-    #       allowed-headers: "*"
-    #       exposed-headers: "Authorization,Link,X-Total-Count"
-    #       allow-credentials: true
-    #       max-age: 1800
 jackson:
   # A property without a value is answered as null, not left out
   serialization-inclusion: ALWAYS
@@ -168,11 +172,11 @@ eureka:
   client:
     registration:
       enabled: true
-      instance-id: <%= baseName %>:${micronaut.application.instance.id:${random.shortuuid}}
+      instance-id: <%= baseName %>:${micronaut.application.instance.id}
       app-group-name: <%= baseName %>
       lease-info:
-        duration-in-secs: 5
-        renewal-interval-in-secs: 10
+        duration-in-secs: 10
+        renewal-interval-in-secs: 5
       metadata:
         zone: primary # This is needed for the load balancer
         version: #project.version#
@@ -208,6 +212,14 @@ jhipster:
     contact-email:
     license:
     license-url:
+<%_ if (authenticationTypeOauth2) { _%>
+  security:
+    oauth2:
+      # An access token of the identity provider is accepted with one of these in its audience
+      audience:
+        - account
+        - api://default
+<%_ } _%>
 # ===================================================================
 # Application specific properties
 # Add your own application properties here, see the ApplicationProperties class

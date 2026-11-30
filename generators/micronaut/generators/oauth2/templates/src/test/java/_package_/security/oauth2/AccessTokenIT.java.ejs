@@ -1,0 +1,231 @@
+package <%= packageName %>.security.oauth2;
+
+import static <%= packageName %>.test.util.TestUtil.exchange;
+import static org.assertj.core.api.Assertions.assertThat;
+
+import <%= packageName %>.security.AuthoritiesConstants;
+import <%= packageName %>.security.SecurityUtils;
+import com.nimbusds.jose.JWSAlgorithm;
+import com.nimbusds.jose.JWSHeader;
+import com.nimbusds.jose.crypto.MACSigner;
+import com.nimbusds.jwt.JWTClaimsSet;
+import com.nimbusds.jwt.SignedJWT;
+import io.micronaut.context.annotation.Property;
+import io.micronaut.context.annotation.Requires;
+import io.micronaut.context.annotation.Value;
+import io.micronaut.http.HttpHeaders;
+import io.micronaut.http.HttpRequest;
+import io.micronaut.http.HttpResponse;
+import io.micronaut.http.HttpStatus;
+import io.micronaut.http.MediaType;
+import io.micronaut.http.annotation.Controller;
+import io.micronaut.http.annotation.Get;
+import io.micronaut.http.client.annotation.Client;
+<%_ if (!applicationTypeMicroservice) { _%>
+import io.micronaut.http.cookie.Cookie;
+<%_ } _%>
+import io.micronaut.rxjava3.http.client.Rx3HttpClient;
+import io.micronaut.security.annotation.Secured;
+import io.micronaut.security.authentication.Authentication;
+import io.micronaut.security.rules.SecurityRule;
+<%_ if (!applicationTypeMicroservice) { _%>
+import io.micronaut.security.token.generator.TokenGenerator;
+<%_ } _%>
+import io.micronaut.test.extensions.junit5.annotation.MicronautTest;
+import jakarta.inject.Inject;
+import java.util.Date;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+
+/**
+ * Integration tests of the access tokens of the identity provider: their roles, read from {@code groups}, {@code roles}
+ * or the roles of the JHipster namespace, their audience and their issuer, and the principal they authenticate. The
+ * tokens are signed by a secret of the tests in place of the keys of the identity provider.
+ */
+@MicronautTest
+@Property(name = "micronaut.security.token.jwt.signatures.secret.access-token-it.secret", value = AccessTokenIT.SECRET)
+@Property(name = "access-token-it.principal", value = "true")
+<%_ if (!applicationTypeMicroservice) { _%>
+@Property(name = "micronaut.security.token.jwt.signatures.secret.generator.secret", value = AccessTokenIT.SECRET)
+<%_ } _%>
+public class AccessTokenIT {
+
+    static final String SECRET = "a-secret-of-the-tests-signing-the-access-tokens-of-the-identity-provider";
+
+    @Inject
+    @Client("/")
+    Rx3HttpClient client;
+
+<%_ if (!applicationTypeMicroservice) { _%>
+    @Inject
+    TokenGenerator tokenGenerator;
+
+<%_ } _%>
+    @Value("${micronaut.security.oauth2.clients.oidc.openid.issuer}")
+    String issuer;
+
+    private String token(String audience, Map<String, Object> claims) throws Exception {
+        JWTClaimsSet.Builder builder = new JWTClaimsSet.Builder()
+            .issuer(issuer)
+            .subject("4c973896-5761-41fc-8217-07c5d13a004b")
+            .claim("preferred_username", "admin")
+            .expirationTime(new Date(System.currentTimeMillis() + 60_000));
+        if (audience != null) {
+            builder.audience(audience);
+        }
+        claims.forEach(builder::claim);
+        SignedJWT jwt = new SignedJWT(new JWSHeader(JWSAlgorithm.HS256), builder.build());
+        jwt.sign(new MACSigner(SECRET));
+        return jwt.serialize();
+    }
+
+    private HttpResponse<?> get(String path, String token) {
+        return exchange(client, HttpRequest.GET(path).bearerAuth(token));
+    }
+
+    private static void assertInvalidToken(HttpResponse<?> response) {
+        assertThat(response.status().getCode()).isEqualTo(HttpStatus.UNAUTHORIZED.getCode());
+        assertThat(response.header(HttpHeaders.WWW_AUTHENTICATE))
+            .startsWith("Bearer error=\"invalid_token\", error_description=\"The access token is invalid\"")
+            .contains("resource_metadata=");
+    }
+
+    @Test
+    public void rolesFromRoles() throws Exception {
+        String admin = token("account", Map.of("roles", List.of(AuthoritiesConstants.USER, "offline_access", AuthoritiesConstants.ADMIN)));
+        String user = token("account", Map.of("roles", List.of(AuthoritiesConstants.USER, "offline_access")));
+
+        assertThat(get("/api/admin/nothing", admin).status().getCode()).isEqualTo(HttpStatus.NOT_FOUND.getCode());
+        assertThat(get("/api/admin/nothing", user).status().getCode()).isEqualTo(HttpStatus.FORBIDDEN.getCode());
+    }
+
+    @Test
+    public void rolesFromGroupsFirst() throws Exception {
+        String admin = token(
+            "account",
+            Map.of("groups", List.of("Everyone", AuthoritiesConstants.ADMIN), "roles", List.of(AuthoritiesConstants.USER))
+        );
+        String user = token(
+            "account",
+            Map.of("groups", List.of("Everyone", AuthoritiesConstants.USER), "roles", List.of(AuthoritiesConstants.ADMIN))
+        );
+
+        assertThat(get("/api/admin/nothing", admin).status().getCode()).isEqualTo(HttpStatus.NOT_FOUND.getCode());
+        assertThat(get("/api/admin/nothing", user).status().getCode()).isEqualTo(HttpStatus.FORBIDDEN.getCode());
+    }
+
+    @Test
+    public void rolesFromTheNamespace() throws Exception {
+        String admin = token("api://default", Map.of(SecurityUtils.CLAIMS_NAMESPACE + "roles", List.of(AuthoritiesConstants.ADMIN)));
+
+        assertThat(get("/api/admin/nothing", admin).status().getCode()).isEqualTo(HttpStatus.NOT_FOUND.getCode());
+    }
+
+    @Test
+    public void anotherAudienceIsRefused() throws Exception {
+        for (String token : List.of(
+            token("another-api", Map.of("roles", List.of(AuthoritiesConstants.ADMIN))),
+            token(null, Map.of("roles", List.of(AuthoritiesConstants.ADMIN)))
+        )) {
+            assertInvalidToken(get("/api/admin/nothing", token));
+        }
+    }
+
+    @Test
+    public void theIdTokenOfTheLoginIsRefused() throws Exception {
+        // The id token of the login through the identity provider, for the client of the login: no credential of the API
+        String idToken = token("web_app", Map.of("typ", "ID", "azp", "web_app"));
+
+        assertInvalidToken(get("/api/access-token-it/principal", idToken));
+    }
+
+    @Test
+    public void theIdTokenOfTheLoginIsRefusedOnTheCallback() throws Exception {
+        // Sent as a bearer token to the login callback, whose own id token comes from the identity provider
+        String idToken = token("web_app", Map.of("typ", "ID", "azp", "web_app"));
+
+        assertInvalidToken(get("/oauth2/callback/oidc", idToken));
+    }
+
+    @Test
+    public void noSubjectIsRefused() throws Exception {
+        Map<String, Object> claims = new HashMap<>();
+        claims.put("sub", null);
+        claims.put("roles", List.of(AuthoritiesConstants.USER));
+
+        assertInvalidToken(get("/api/access-token-it/principal", token("account", claims)));
+    }
+
+    @Test
+    public void principalIsThePreferredUsername() throws Exception {
+        String token = token("account", Map.of("roles", List.of(AuthoritiesConstants.USER)));
+
+        HttpResponse<String> response = exchange(client, HttpRequest.GET("/api/access-token-it/principal").bearerAuth(token), String.class);
+
+        assertThat(response.body()).isEqualTo("name=admin login=admin");
+    }
+
+    @Test
+    public void noPreferredUsernameIsNoLogin() throws Exception {
+        Map<String, Object> claims = new HashMap<>();
+        claims.put("preferred_username", null);
+        claims.put("roles", List.of(AuthoritiesConstants.USER));
+        String token = token("account", claims);
+
+        HttpResponse<String> response = exchange(client, HttpRequest.GET("/api/access-token-it/principal").bearerAuth(token), String.class);
+
+        assertThat(response.body()).isEqualTo("name= login=none");
+    }
+
+    @Test
+    public void anotherIssuerIsRefused() throws Exception {
+        JWTClaimsSet claims = new JWTClaimsSet.Builder()
+            .issuer("http://localhost:9080/realms/another")
+            .subject("user")
+            .audience("account")
+            .claim("roles", List.of(AuthoritiesConstants.ADMIN))
+            .expirationTime(new Date(System.currentTimeMillis() + 60_000))
+            .build();
+        SignedJWT jwt = new SignedJWT(new JWSHeader(JWSAlgorithm.HS256), claims);
+        jwt.sign(new MACSigner(SECRET));
+
+        assertInvalidToken(get("/api/admin/nothing", jwt.serialize()));
+    }
+
+<%_ if (!applicationTypeMicroservice) { _%>
+    @Test
+    public void theTokenOfTheLoginIsAccepted() {
+        // The token of the cookie of the login through the identity provider: signed by the application, its issuer the application
+        String token = tokenGenerator
+            .generateToken(Authentication.build("admin", List.of(AuthoritiesConstants.USER), Map.of("preferred_username", "admin")), 60)
+            .orElseThrow();
+
+        HttpResponse<?> response = exchange(client, HttpRequest.GET("/api/account").cookie(Cookie.of("JWT", token)));
+        // The same name as by an access token of the same user
+        HttpResponse<String> principal = exchange(
+            client,
+            HttpRequest.GET("/api/access-token-it/principal").cookie(Cookie.of("JWT", token)),
+            String.class
+        );
+
+        assertThat(response.status().getCode()).isEqualTo(HttpStatus.OK.getCode());
+        assertThat(principal.body()).isEqualTo("name=admin login=admin");
+    }
+
+<%_ } _%>
+    /**
+     * The name of the authentication of a request and the login of its user ({@link SecurityUtils#getCurrentUserLogin()}).
+     */
+    @Requires(property = "access-token-it.principal", value = "true")
+    @Controller("/api/access-token-it")
+    @Secured(SecurityRule.IS_AUTHENTICATED)
+    static class PrincipalController {
+
+        @Get(uri = "/principal", produces = MediaType.TEXT_PLAIN)
+        String principal(Authentication authentication) {
+            return "name=" + authentication.getName() + " login=" + SecurityUtils.getCurrentUserLogin().orElse("none");
+        }
+    }
+}

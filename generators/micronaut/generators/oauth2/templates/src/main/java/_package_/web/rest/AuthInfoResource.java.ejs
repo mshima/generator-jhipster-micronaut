@@ -1,0 +1,39 @@
+package <%- packageName %>.web.rest;
+
+import io.micronaut.context.annotation.Value;
+import io.micronaut.core.annotation.Introspected;
+import io.micronaut.http.annotation.Controller;
+import io.micronaut.http.annotation.Get;
+
+/**
+ * REST controller of the OpenID Connect properties of the application, for a client logging in by the identity provider
+ * itself (a mobile application): public.
+ */
+@Controller("/api")
+public class AuthInfoResource {
+
+    private final String issuer;
+
+    private final String clientId;
+
+    public AuthInfoResource(
+        @Value("${micronaut.security.oauth2.clients.oidc.openid.issuer:}") String issuer,
+        @Value("${micronaut.security.oauth2.clients.oidc.client-id:}") String clientId
+    ) {
+        this.issuer = issuer;
+        this.clientId = clientId;
+    }
+
+    /**
+     * {@code GET  /auth-info} : the issuer and the client id of the identity provider.
+     *
+     * @return the issuer and the client id.
+     */
+    @Get("/auth-info")
+    public AuthInfoVM getAuthInfo() {
+        return new AuthInfoVM(issuer, clientId);
+    }
+
+    @Introspected
+    public record AuthInfoVM(String issuer, String clientId) {}
+}

@@ -1,0 +1,34 @@
+package <%= packageName %>.security.oauth2;
+
+import io.micronaut.context.annotation.Replaces;
+import io.micronaut.security.token.Claims;
+import io.micronaut.security.token.RolesFinder;
+import io.micronaut.security.token.config.TokenConfiguration;
+import io.micronaut.security.token.jwt.validator.DefaultJwtAuthenticationFactory;
+import jakarta.inject.Singleton;
+import java.util.Optional;
+
+/**
+ * The principal of a token: its claim {@code micronaut.security.token.name-key}, the {@code preferred_username}, as the
+ * resource server of Spring names it. A token without that claim is authenticated with an empty name, as in Spring, and
+ * the user has then no login ({@code SecurityUtils.getCurrentUserLogin()}): no fallback to {@code sub}, which Micronaut
+ * takes by default. The token of the login cookie of a monolith has the {@code preferred_username} of the login too:
+ * the same user has the same name by the cookie and by an access token.
+ */
+@Singleton
+@Replaces(DefaultJwtAuthenticationFactory.class)
+public class PreferredUsernameAuthenticationFactory extends DefaultJwtAuthenticationFactory {
+
+    private final String nameKey;
+
+    public PreferredUsernameAuthenticationFactory(TokenConfiguration tokenConfiguration, RolesFinder rolesFinder) {
+        super(tokenConfiguration, rolesFinder);
+        this.nameKey = tokenConfiguration.getNameKey();
+    }
+
+    @Override
+    protected Optional<String> usernameForClaims(Claims claims) {
+        Object name = claims.get(nameKey);
+        return Optional.of(name == null ? "" : name.toString());
+    }
+}

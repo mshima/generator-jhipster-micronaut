@@ -1,0 +1,32 @@
+package <%=packageName%>.config;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import io.micronaut.context.annotation.Value;
+import io.micronaut.discovery.eureka.EurekaConfiguration;
+import io.micronaut.discovery.eureka.client.v2.InstanceInfo;
+import io.micronaut.test.extensions.junit5.annotation.MicronautTest;
+import jakarta.inject.Inject;
+import org.junit.jupiter.api.Test;
+
+/**
+ * Test class for {@link EurekaRegistrationUrls}: the instance registers the health and info management endpoints.
+ */
+@MicronautTest(startApplication = false, transactional = false)
+class EurekaRegistrationUrlsTest {
+
+    @Inject
+    EurekaConfiguration eurekaConfiguration;
+
+    @Value("${endpoints.all.path}")
+    String managementPath;
+
+    @Test
+    void registersTheManagementEndpoints() {
+        InstanceInfo instanceInfo = eurekaConfiguration.getRegistration().getInstanceInfo();
+        String homePageUrl = instanceInfo.getHomePageUrl();
+
+        assertThat(instanceInfo.getHealthCheckUrl()).isEqualTo(homePageUrl + managementPath + "/health");
+        assertThat(instanceInfo.getStatusPageUrl()).isEqualTo(homePageUrl + managementPath + "/info");
+    }
+}

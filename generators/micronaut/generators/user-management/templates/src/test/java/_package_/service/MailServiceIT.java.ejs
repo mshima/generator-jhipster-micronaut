@@ -102,7 +102,6 @@ public class MailServiceIT {
         assertThat(message.getBody().orElseThrow().get(BodyType.HTML).orElseThrow()).hasToString("testContent");
     }
 
-    <%_ if (authenticationType !== 'oauth2') { _%>
     @Test
     void testSendEmailFromTemplate() throws Exception {
         User user = new User();
@@ -171,7 +170,6 @@ public class MailServiceIT {
         decorator.renderBody(body, BodyType.HTML);
         assertThat(body.get(BodyType.HTML).orElseThrow()).isNotEmpty();
     }
-    <%_ } _%>
 
     @Test
     public void testSendLocalizedEmailForAllSupportedLanguages() throws Exception {

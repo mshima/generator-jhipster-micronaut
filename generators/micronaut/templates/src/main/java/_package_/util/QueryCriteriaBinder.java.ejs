@@ -66,7 +66,7 @@ public class QueryCriteriaBinder implements AnnotatedRequestArgumentBinder<Query
                 .withType(ErrorConstants.CONSTRAINT_VIOLATION_TYPE)
                 .withTitle("Method argument not valid")
                 .withStatus(Status.BAD_REQUEST)
-                .withDetail("Unexpected runtime exception")
+                .withDetail(ErrorConstants.VALIDATION_DETAIL)
                 .with("message", ErrorConstants.ERR_VALIDATION)
                 .with("fieldErrors", fieldErrors)
                 .build();

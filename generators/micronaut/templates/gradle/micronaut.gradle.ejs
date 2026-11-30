@@ -62,6 +62,8 @@ tasks.withType(JavaCompile) {
         '-Amicronaut.processing.annotations=<%= packageName %>.*',
         "-Amicronaut.processing.group=$project.group",
         "-Amicronaut.processing.module=$project.name",
+        // The OpenAPI file /v3/api-docs answers
+        '-Amicronaut.openapi.filename=openapi',
     ])
 }
 

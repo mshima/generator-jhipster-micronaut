@@ -1,0 +1,50 @@
+package <%= packageName %>.security.oauth2;
+
+import io.micronaut.context.annotation.Requires;
+import io.micronaut.context.annotation.Value;
+import io.micronaut.core.annotation.Nullable;
+import io.micronaut.http.HttpRequest;
+import io.micronaut.runtime.ApplicationConfiguration;
+import io.micronaut.security.token.Claims;
+import io.micronaut.security.token.jwt.validator.GenericJwtClaimsValidator;
+import jakarta.inject.Singleton;
+import java.util.List;
+import java.util.Objects;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * Refuses a token of another issuer than the identity provider, as the issuer validator of Spring does for the access
+ * tokens: an identity provider whose issuers share their keys (the tenants of one provider) would otherwise get the
+ * tokens of the others accepted. The token of the login through the identity provider, which the application signs
+ * itself and puts in its cookie, has the name of the application as its issuer, and is accepted too.
+ */
+@Singleton
+@Requires(property = "micronaut.security.oauth2.clients.oidc.openid.issuer")
+public class IssuerValidator implements GenericJwtClaimsValidator<HttpRequest<?>> {
+
+    private static final Logger LOG = LoggerFactory.getLogger(IssuerValidator.class);
+
+    private final List<String> issuers;
+
+    public IssuerValidator(
+        @Value("${micronaut.security.oauth2.clients.oidc.openid.issuer}") String issuer,
+        ApplicationConfiguration applicationConfiguration
+    ) {
+        // The issuer of the tokens the application signs (JWTClaimsSetGenerator)
+        this.issuers = applicationConfiguration
+            .getName()
+            .map(name -> List.of(issuer, name))
+            .orElse(List.of(issuer));
+    }
+
+    @Override
+    public boolean validate(Claims claims, @Nullable HttpRequest<?> request) {
+        Object issuer = claims.get(Claims.ISSUER);
+        if (issuer != null && issuers.contains(Objects.toString(issuer))) {
+            return true;
+        }
+        LOG.warn("Invalid issuer: {}", issuer);
+        return false;
+    }
+}

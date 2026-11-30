@@ -1,0 +1,110 @@
+package <%= packageName %>.security.oauth2;
+
+import <%= packageName %>.util.JHipsterProperties;
+import io.micronaut.context.annotation.Requires;
+import io.micronaut.context.annotation.Value;
+import io.micronaut.core.annotation.Nullable;
+import io.micronaut.http.HttpHeaders;
+import io.micronaut.http.HttpRequest;
+import io.micronaut.http.uri.UriTemplate;
+import io.micronaut.security.oauth2.configuration.OauthConfiguration;
+import io.micronaut.security.token.Claims;
+import io.micronaut.security.token.jwt.validator.GenericJwtClaimsValidator;
+import jakarta.inject.Inject;
+import jakarta.inject.Singleton;
+import java.util.Collection;
+import java.util.List;
+import java.util.Map;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * Refuses an access token of the identity provider that is not for this application: its audience ({@code aud})
+ * holds none of {@code jhipster.security.oauth2.audience}. The client id of the login through the identity provider, the
+ * audience of its id token, is accepted only while the login callback validates that id token: an id token sent as a
+ * bearer token is refused, as in Spring. A token of another issuer, like the one of the login of the application, is
+ * left to the other validators.
+ */
+@Singleton
+@Requires(property = "micronaut.security.oauth2.clients.oidc.openid.issuer")
+public class AudienceValidator implements GenericJwtClaimsValidator<HttpRequest<?>> {
+
+    private static final Logger LOG = LoggerFactory.getLogger(AudienceValidator.class);
+
+    /** The name of the client of the login, in {@code micronaut.security.oauth2.clients}. */
+    private static final String PROVIDER = "oidc";
+
+    private final String issuer;
+
+    private final List<String> allowedAudience;
+
+    @Nullable
+    private final String clientId;
+
+    private final String callbackPath;
+
+    @Inject
+    public AudienceValidator(
+        @Value("${micronaut.security.oauth2.clients.oidc.openid.issuer}") String issuer,
+        @Value("${micronaut.security.oauth2.clients.oidc.client-id:}") String clientId,
+        @Value("${micronaut.security.oauth2.callback-uri:}") String callbackUri,
+        @Nullable OauthConfiguration oauthConfiguration,
+        JHipsterProperties.Security.Oauth2 oauth2
+    ) {
+        // The callback of the login as configured, else the default of Micronaut Security
+        this(
+            issuer,
+            clientId,
+            callbackUri.isEmpty() && oauthConfiguration != null ? oauthConfiguration.getCallbackUri() : callbackUri,
+            oauth2
+        );
+    }
+
+    AudienceValidator(String issuer, @Nullable String clientId, String callbackUri, JHipsterProperties.Security.Oauth2 oauth2) {
+        if (oauth2.getAudience() == null || oauth2.getAudience().isEmpty()) {
+            throw new IllegalArgumentException("Allowed audience should not be null or empty.");
+        }
+        this.issuer = issuer;
+        this.allowedAudience = List.copyOf(oauth2.getAudience());
+        // Without a callback, no login: the client id is never accepted
+        this.clientId = clientId == null || clientId.isEmpty() || callbackUri.isEmpty() ? null : clientId;
+        // The path of the login callback (micronaut.security.oauth2.callback-uri) for the client of the login
+        this.callbackPath = callbackUri.isEmpty() ? "" : UriTemplate.of(callbackUri).expand(Map.of("provider", PROVIDER));
+    }
+
+    @Override
+    public boolean validate(Claims claims, @Nullable HttpRequest<?> request) {
+        if (!issuer.equals(String.valueOf(claims.get(Claims.ISSUER)))) {
+            return true;
+        }
+        List<String> audience = audience(claims.get(Claims.AUDIENCE));
+        if (audience.stream().anyMatch(allowedAudience::contains)) {
+            return true;
+        }
+        if (clientId != null && audience.contains(clientId) && isLoginCallback(request)) {
+            return true;
+        }
+        LOG.warn("Invalid audience: {}", audience);
+        return false;
+    }
+
+    private boolean isLoginCallback(@Nullable HttpRequest<?> request) {
+        if (request == null) {
+            // Micronaut Security validates the id token of the login a second time without a request
+            // (DefaultReactiveOpenIdTokenResponseValidator.validateClaims), for the login callback
+            // (DefaultOpenIdAuthorizationResponseHandler) and the password grant, which is not configured; a token of a
+            // request, bearer or cookie, is always validated with its request (TokenAuthenticationFetcher).
+            return true;
+        }
+        // The id token the callback validates comes from the token endpoint of the identity provider, never from the
+        // request: a token in its Authorization header is a bearer token, refused like on any other path
+        return callbackPath.equals(request.getPath()) && !request.getHeaders().contains(HttpHeaders.AUTHORIZATION);
+    }
+
+    private static List<String> audience(@Nullable Object claim) {
+        if (claim instanceof Collection<?> values) {
+            return values.stream().map(String::valueOf).toList();
+        }
+        return claim == null ? List.of() : List.of(String.valueOf(claim));
+    }
+}

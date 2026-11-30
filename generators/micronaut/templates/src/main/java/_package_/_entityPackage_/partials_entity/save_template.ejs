@@ -23,18 +23,19 @@ const dtoToEntity = mapper + '.' + 'toEntity';
 const entityToDto = mapper + '.' + 'toDto';
 const returnPrefix = (returnDirectly && searchEngine !== 'elasticsearch') ? 'return' : instanceType + ' result =';
 const saveMethod = isUpdate ? 'update' : 'save';
+// The record an id comes from (@MapsId) is read before a new record is saved, which takes its id.
+const resolveMapsId = isUsingMapsId === true && !isUpdate;
 let resultEntity;
-let mapsIdEntityInstance;
 let mapsIdRepoInstance;
-let otherEntityName;
-let dataTypeName = (isUsingMapsId === true && mapsIdAssoc.otherEntityName === 'user' && authenticationTypeOauth2) ? 'String' : 'long';
-
+let mapsIdOtherId;
 if (isUsingMapsId === true) {
-    mapsIdEntityInstance = mapsIdAssoc.otherEntity.entityNameCapitalized.charAt(0).toLowerCase() + mapsIdAssoc.otherEntity.entityNameCapitalized.slice(1);
-    mapsIdRepoInstance = `${mapsIdEntityInstance}Repository`;
-    otherEntityName = mapsIdAssoc.otherEntityName;
-    if (isController === true) { _%>
-        if (Objects.isNull(<%= instanceName %>.get<%= mapsIdAssoc.relationshipNameCapitalized %> <%_ if (dto === 'mapstruct') { _%> Id <%_ } _%>())) {
+    mapsIdRepoInstance = `${mapsIdAssoc.otherEntity.entityInstance}Repository`;
+    mapsIdOtherId = `${mapsIdAssoc.otherEntityName}Id`;
+    if (isController === true && !isUpdate) { _%>
+        if (
+            Objects.isNull(<%= instanceName %>.<%= mapsIdAssoc.propertySupplierName %>()) ||
+            Objects.isNull(<%= instanceName %>.<%= mapsIdAssoc.propertySupplierName %>().<%= mapsIdAssoc.otherEntity.primaryKey.propertySupplierName %>())
+        ) {
             throw new BadRequestAlertException("Invalid association value provided", ENTITY_NAME, "null");
         }
     <%_ } _%>
@@ -43,16 +44,16 @@ if (!viaService) {
     if (dto === 'mapstruct') {
         resultEntity = persistInstance; _%>
         <%= persistClass %> <%= persistInstance %> = <%= dtoToEntity %>(<%= instanceName %>);
-        <%_ if (isUsingMapsId === true) { _%>
-        <%= dataTypeName %> <%= otherEntityName %>Id = <%= instanceName %>.get<%= mapsIdAssoc.relationshipNameCapitalized %>Id();
-        <%= mapsIdRepoInstance %>.findById(<%= otherEntityName %>Id).ifPresent(<%= persistInstance %>::<%= mapsIdAssoc.relationshipName %>);
+        <%_ if (resolveMapsId) { _%>
+        <%= mapsIdAssoc.otherEntity.primaryKey.type %> <%= mapsIdOtherId %> = <%= persistInstance %>.<%= mapsIdAssoc.propertySupplierName %>().<%= mapsIdAssoc.otherEntity.primaryKey.propertySupplierName %>();
+        <%= mapsIdRepoInstance %>.findById(<%= mapsIdOtherId %>).ifPresent(<%= persistInstance %>::<%= mapsIdAssoc.relationshipName %>);
         <%_ } _%>
         <%= persistInstance %> = <%= entityInstance %>Repository.<%=saveMethod%>(<%= persistInstance %>);
         <%= returnPrefix %> <%= entityToDto %>(<%= persistInstance %>);
     <%_ } else { resultEntity = 'result'; _%>
-        <%_ if (isUsingMapsId === true) { _%>
-        <%= dataTypeName %> <%= otherEntityName %>Id = <%= instanceName %>.get<%= mapsIdAssoc.relationshipNameCapitalized %>().getId();
-        <%= mapsIdRepoInstance %>.findById(<%= otherEntityName %>Id).ifPresent(<%= instanceName %>::<%= otherEntityName %>);
+        <%_ if (resolveMapsId) { _%>
+        <%= mapsIdAssoc.otherEntity.primaryKey.type %> <%= mapsIdOtherId %> = <%= persistInstance %>.<%= mapsIdAssoc.propertySupplierName %>().<%= mapsIdAssoc.otherEntity.primaryKey.propertySupplierName %>();
+        <%= mapsIdRepoInstance %>.findById(<%= mapsIdOtherId %>).ifPresent(<%= persistInstance %>::<%= mapsIdAssoc.relationshipName %>);
         <%_ } _%>
         <%= returnPrefix %> <%= entityInstance %>Repository.<%=saveMethod%>(<%= persistInstance %>);
         <%_ } if (searchEngine === 'elasticsearch') { _%>
@@ -60,9 +61,5 @@ if (!viaService) {
             <%_ if (returnDirectly) { _%>
         return result;
     <%_ }}} else { _%>
-        <%_ if (isUsingMapsId === true && isController === false) { _%>
-        <%= dataTypeName %> <%= otherEntityName %>Id = <%= entityInstance %>.get<%= mapsIdAssoc.relationshipNameCapitalized %>().getId();
-        <%= mapsIdRepoInstance %>.findById(<%= otherEntityName %>Id).ifPresent(<%= entityInstance %>::<%= otherEntityName %>);
-        <%_ } _%>
         <%= returnPrefix %> <%= entityInstance %>Service.<%=saveMethod%>(<%= instanceName %>);
 <%_ } _%>

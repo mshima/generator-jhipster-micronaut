@@ -1,11 +1,6 @@
-package <%=packageName%>.security;
-
-import <%=packageName%>.domain.Authority;
-import <%=packageName%>.domain.User;
-import <%=packageName%>.service.UserService;
+package <%= packageName %>.security;
 
 import com.nimbusds.jwt.JWT;
-import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.JWTParser;
 import io.micronaut.context.annotation.Requires;
 import io.micronaut.context.annotation.Replaces;
@@ -23,9 +18,7 @@ import java.text.ParseException;
 import java.util.List;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.Collection;
 import java.util.Map;
-import java.util.stream.Collectors;
 
 @Singleton
 @Requires(classes = JWTParser.class)
@@ -33,11 +26,6 @@ import java.util.stream.Collectors;
 @Replaces(DefaultOpenIdAuthenticationMapper.class)
 public class JHipsterOpenIdUserDetailsMapper extends DefaultOpenIdAuthenticationMapper {
     private static final Logger LOG = LoggerFactory.getLogger(JHipsterOpenIdUserDetailsMapper.class);
-    public static final String GROUPS_CLAIM = "groups";
-    public static final String ROLES_CLAIM = "roles";
-    public static final String ROLE_PREFIX = "ROLE_";
-
-    private UserService userService;
 
     /**
     * Default constructor.
@@ -45,32 +33,8 @@ public class JHipsterOpenIdUserDetailsMapper extends DefaultOpenIdAuthentication
     * @param openIdAdditionalClaimsConfiguration The additional claims configuration
     */
     public JHipsterOpenIdUserDetailsMapper(OpenIdAdditionalClaimsConfiguration openIdAdditionalClaimsConfiguration,
-                                            AuthenticationModeConfiguration authenticationModeConfiguration,
-                                            UserService userService) {
+                                            AuthenticationModeConfiguration authenticationModeConfiguration) {
         super(openIdAdditionalClaimsConfiguration, authenticationModeConfiguration);
-        this.userService = userService;
-    }
-
-    private void syncWithIdp(JWT parsedJwt, List<String> roles) {
-
-        try {
-            User user = new User();
-            user.setId(parsedJwt.getJWTClaimsSet().getSubject());
-            user.setLogin(parsedJwt.getJWTClaimsSet().getStringClaim("preferred_username"));
-            user.setEmail(parsedJwt.getJWTClaimsSet().getStringClaim("email"));
-            user.setFirstName(parsedJwt.getJWTClaimsSet().getStringClaim("given_name"));
-            user.setLastName(parsedJwt.getJWTClaimsSet().getStringClaim("family_name"));
-
-            user.setAuthorities(roles.stream().map(it -> {
-                Authority authority = new Authority();
-                authority.setName(it);
-                return authority;
-            }).collect(Collectors.toSet()));
-
-            userService.syncUserWithIdP(user);
-        } catch (Exception e) {
-            throw new RuntimeException("Unable to sync user with idp.", e);
-        }
     }
 
     /**
@@ -85,20 +49,16 @@ public class JHipsterOpenIdUserDetailsMapper extends DefaultOpenIdAuthentication
         List<String> roles = new ArrayList<>();
         try {
             parsedJwt = JWTParser.parse(tokenResponse.getAccessToken());
-            roles.addAll(extractAuthorityFromClaims(parsedJwt.getJWTClaimsSet()));
+            roles.addAll(SecurityUtils.extractAuthorityFromClaims(parsedJwt.getJWTClaimsSet().getClaims()));
         } catch (Exception e) {
             LOG.error("JWT Parse exception processing access token: {}", tokenResponse.getAccessToken());
         }
 
         try {
             parsedJwt = JWTParser.parse(tokenResponse.getIdToken());
-            roles.addAll(extractAuthorityFromClaims(parsedJwt.getJWTClaimsSet()));
+            roles.addAll(SecurityUtils.extractAuthorityFromClaims(parsedJwt.getJWTClaimsSet().getClaims()));
         } catch (Exception e) {
             LOG.error("JWT Parse exception processing id token: {}", tokenResponse.getIdToken());
-        }
-
-        if (parsedJwt != null) {
-            syncWithIdp(parsedJwt, roles);
         }
 
         return roles;
@@ -109,28 +69,11 @@ public class JHipsterOpenIdUserDetailsMapper extends DefaultOpenIdAuthentication
         Map<String, Object> claims = super.buildAttributes(providerName, tokenResponse, openIdClaims);
 
         claims.put(OpenIdAuthenticationMapper.OPENID_TOKEN_KEY, tokenResponse.getIdToken());
+        // The roles of the login are the ones getRoles maps, not the claims of the id token they come from.
+        claims.remove("groups");
+        claims.remove(SecurityUtils.CLAIMS_NAMESPACE + "roles");
 
         return claims;
-    }
-
-    public static List<String> extractAuthorityFromClaims(JWTClaimsSet claimsSet) {
-        Object claimObject = claimsSet.getClaim(GROUPS_CLAIM);
-        if (claimObject == null) {
-          claimObject = claimsSet.getClaim(ROLES_CLAIM);
-        }
-
-        return mapRolesToGrantedAuthorities(getRolesFromClaims(claimObject));
-    }
-
-    @SuppressWarnings("unchecked")
-    private static Collection<String> getRolesFromClaims(Object claims) {
-        return (Collection<String>) claims;
-    }
-
-    private static List<String> mapRolesToGrantedAuthorities(Collection<String> roles) {
-        return roles.stream()
-            .filter(role -> role.startsWith(ROLE_PREFIX))
-            .collect(Collectors.toList());
     }
 
     /**

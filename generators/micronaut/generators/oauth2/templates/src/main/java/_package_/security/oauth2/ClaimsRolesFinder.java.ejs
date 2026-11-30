@@ -1,0 +1,24 @@
+package <%= packageName %>.security.oauth2;
+
+import <%= packageName %>.security.SecurityUtils;
+import io.micronaut.context.annotation.Replaces;
+import io.micronaut.core.annotation.Nullable;
+import io.micronaut.security.token.DefaultRolesFinder;
+import io.micronaut.security.token.RolesFinder;
+import jakarta.inject.Singleton;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * The roles of an access token of the identity provider, from its claims as {@link SecurityUtils#extractAuthorityFromClaims(Map)}
+ * reads them: {@code groups}, else {@code roles}, else the roles of the JHipster namespace, the {@code ROLE_} ones only.
+ */
+@Singleton
+@Replaces(DefaultRolesFinder.class)
+public class ClaimsRolesFinder implements RolesFinder {
+
+    @Override
+    public List<String> resolveRoles(@Nullable Map<String, Object> attributes) {
+        return attributes == null ? List.of() : SecurityUtils.extractAuthorityFromClaims(attributes);
+    }
+}

@@ -1,4 +1,4 @@
-package <%= packageName %>.service;
+package <%= entityAbsolutePackage %>.service;
 
 <%_ const serviceClassName = `${entityClass}QueryService`;
     const instanceType = dto === 'mapstruct' ? dtoClass : persistClass;
@@ -7,17 +7,22 @@ package <%= packageName %>.service;
     const criteria = `${entityClass}Criteria`;
     const paginated = pagination !== 'no';
 _%>
-import <%= packageName %>.domain.*; // for static metamodels
-import <%= packageName %>.domain.<%= persistClass %>;
-import <%= packageName %>.repository.<%= entityClass %>Repository;
-import <%= packageName %>.service.criteria.<%= criteria %>;
+import <%= entityAbsolutePackage %>.domain.*; // for static metamodels
+<%_ for (const otherPackage of [...new Set(relationships.map(relationship => relationship.otherEntity.entityAbsolutePackage))].filter(otherPackage => otherPackage !== entityAbsolutePackage)) { _%>
+import <%= otherPackage %>.domain.*;
+<%_ } _%>
+import <%= entityAbsolutePackage %>.domain.<%= persistClass %>;
+import <%= entityAbsolutePackage %>.repository.<%= entityClass %>Repository;
+import <%= entityAbsolutePackage %>.service.criteria.<%= criteria %>;
 <%_ if (dto === 'mapstruct') { _%>
-import <%= packageName %>.service.dto.<%= dtoClass %>;
-import <%= packageName %>.service.mapper.<%= entityClass %>Mapper;
+import <%= entityAbsolutePackage %>.service.dto.<%= dtoClass %>;
+import <%= entityAbsolutePackage %>.service.mapper.<%= entityClass %>Mapper;
 <%_ } _%>
 <%_ if (paginated) { _%>
 import io.micronaut.data.model.Page;
 import io.micronaut.data.model.Pageable;
+<%_ } else { _%>
+import io.micronaut.data.model.Sort;
 <%_ } _%>
 import io.micronaut.data.repository.jpa.criteria.PredicateSpecification;
 import io.micronaut.data.repository.jpa.criteria.QuerySpecification;
@@ -67,29 +72,20 @@ public class <%= serviceClassName %> extends QueryService<<%= persistClass %>> {
 <%_ } else { _%>
 
     /**
-     * Return a {@link List} of {@link <%= instanceType %>} which matches the criteria from the database.
+     * Return a {@link List} of {@link <%= instanceType %>} which matches the criteria from the database, in the order of
+     * their id.
      * @param criteria The object which holds all the filters, which the entities should match.
      * @return the matching entities.
      */
     public List<<%= instanceType %>> findByCriteria(<%= criteria %> criteria) {
         log.debug("find by criteria : {}", criteria);
   <%_ if (dto === 'mapstruct') { _%>
-        return <%= mapper %>.toDto(<%= repository %>.findAll(createSpecification(criteria)));
+        return <%= mapper %>.toDto(<%= repository %>.findAll(createSpecification(criteria), Sort.of(Sort.Order.asc("<%= primaryKey.name %>"))));
   <%_ } else { _%>
-        return <%= repository %>.findAll(createSpecification(criteria));
+        return <%= repository %>.findAll(createSpecification(criteria), Sort.of(Sort.Order.asc("<%= primaryKey.name %>")));
   <%_ } _%>
     }
 <%_ } _%>
-
-    /**
-     * Return the number of matching entities in the database.
-     * @param criteria The object which holds all the filters, which the entities should match.
-     * @return the number of matching entities.
-     */
-    public long countByCriteria(<%= criteria %> criteria) {
-        log.debug("count by criteria : {}", criteria);
-        return <%= repository %>.count(createSpecification(criteria));
-    }
 
     /**
      * Function to convert {@link <%= criteria %>} to a {@link QuerySpecification}

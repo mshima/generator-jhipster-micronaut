@@ -23,9 +23,6 @@ exports[`SubGenerator micronaut:user-management of micronaut JHipster blueprint 
   "src/main/java/com/mycompany/myapp/security/DatabaseAuthenticationProvider.java": {
     "stateCleared": "modified",
   },
-  "src/main/java/com/mycompany/myapp/security/Logout.java": {
-    "stateCleared": "modified",
-  },
   "src/main/java/com/mycompany/myapp/security/PasswordEncoder.java": {
     "stateCleared": "modified",
   },

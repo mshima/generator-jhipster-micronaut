@@ -16,47 +16,36 @@
  See the License for the specific language governing permissions and
  limitations under the License.
 -%>
-package <%= packageName %>.service<% if (service === 'serviceImpl') { %>.impl<% } %>;
+package <%= entityAbsolutePackage %>.service<% if (service === 'serviceImpl') { %>.impl<% } %>;
 
-<%_
-const serviceClassName = service === 'serviceImpl' ? entityClass + 'ServiceImpl' : entityClass + 'Service';
-let viaService = false;
-const instanceType = (dto === 'mapstruct') ? dtoClass : persistClass;
-const instanceName = (dto === 'mapstruct') ? dtoInstance : persistInstance;
-const mapper = entityInstance  + 'Mapper';
-const dtoToEntity = mapper + '.'+ 'toEntity';
-const entityToDto = 'toDto';
-const entityToDtoReference = mapper + '::'+ 'toDto';
-const repository = entityInstance  + 'Repository';
-const searchRepository = entityInstance  + 'SearchRepository';
-let isUsingMapsId = false;
-let mapsIdAssoc;
-for (idx in relationships) {
-    isUsingMapsId = relationships[idx].useJPADerivedIdentifier;
-    if ( isUsingMapsId === true) {
-        mapsIdAssoc = relationships[idx];
-        break;
-    }
-    isUsingMapsId = false;
-}
+<%_ const serviceClassName = service === 'serviceImpl' ? entityClass + 'ServiceImpl' : entityClass + 'Service';
+    let viaService = false;
+    const instanceType = (dto === 'mapstruct') ? dtoClass : persistClass;
+    const instanceName = (dto === 'mapstruct') ? dtoInstance : persistInstance;
+    const mapper = entityInstance  + 'Mapper';
+    const dtoToEntity = mapper + '.'+ 'toEntity';
+    const entityToDto = 'toDto';
+    const entityToDtoReference = mapper + '::'+ 'toDto';
+    const repository = entityInstance  + 'Repository';
+    const searchRepository = entityInstance  + 'SearchRepository';
 _%>
 <%_ if (service === 'serviceImpl') { _%>
-import <%= packageName %>.service.<%= entityClass %>Service;
+import <%= entityAbsolutePackage %>.service.<%= entityClass %>Service;
 <%_ } _%>
-import <%= packageName %>.domain.<%= persistClass %>;
-import <%= packageName %>.repository.<%= entityClass %>Repository;
+import <%= entityAbsolutePackage %>.domain.<%= persistClass %>;
+import <%= entityAbsolutePackage %>.repository.<%= entityClass %>Repository;
 <%_ if (isUsingMapsId === true) { _%>
-import <%= packageName %>.repository.<%= mapsIdAssoc.otherEntity.entityNameCapitalized %>Repository;
+import <%= mapsIdAssoc.otherEntity.entityAbsolutePackage %>.repository.<%= mapsIdAssoc.otherEntity.entityNameCapitalized %>Repository;
 <%_ } _%>
 <%_ if (reactive) { _%>
-import <%= packageName %>.repository.reactive.<%= entityClass %>ReactiveRepository;
+import <%= entityAbsolutePackage %>.repository.reactive.<%= entityClass %>ReactiveRepository;
 <%_ } _%>
 <%_ if (searchEngine === 'elasticsearch') { _%>
-import <%= packageName %>.repository.search.<%= entityClass %>SearchRepository;
+import <%= entityAbsolutePackage %>.repository.search.<%= entityClass %>SearchRepository;
 <%_ } _%>
 <%_ if (dto === 'mapstruct') { _%>
-import <%= packageName %>.service.dto.<%= dtoClass %>;
-import <%= packageName %>.service.mapper.<%= entityClass %>Mapper;
+import <%= entityAbsolutePackage %>.service.dto.<%= dtoClass %>;
+import <%= entityAbsolutePackage %>.service.mapper.<%= entityClass %>Mapper;
 <%_ } _%>
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -81,7 +70,7 @@ import java.util.LinkedList;
 import java.util.List;
 <%_ } _%>
 import java.util.Optional;
-<%_ if (databaseType === 'cassandra') { _%>
+<%_ if (databaseType === 'cassandra' || primaryKey.type === 'UUID') { _%>
 import java.util.UUID;
 <%_ } _%>
 <%_ if (fieldsContainNoOwnerOneToOne === true || (pagination === 'no' && ((searchEngine === 'elasticsearch' && !viaService) || dto === 'mapstruct'))) { _%>
@@ -111,9 +100,9 @@ public class <%= serviceClassName %><% if (service === 'serviceImpl') { %> imple
      * @param <%= instanceName %> the entity to save.
      * @return the persisted entity.
      */
-    <%_ if (service === 'serviceImpl') { _%>
+<%_ if (service === 'serviceImpl') { _%>
     @Override
-    <%_ } _%>
+<%_ } _%>
     public <%= instanceType %> save(<%= instanceType %> <%= instanceName %>) {
         log.debug("Request to save <%= entityClass %> : {}", <%= instanceName %>);
 <%- include('../../partials_entity/save_template', {viaService: viaService, returnDirectly: true, isUsingMapsId: isUsingMapsId, mapsIdAssoc: mapsIdAssoc, isController: false, isUpdate: false}); -%>
@@ -125,9 +114,9 @@ public class <%= serviceClassName %><% if (service === 'serviceImpl') { %> imple
      * @param <%= instanceName %> the entity to update.
      * @return the persisted entity.
      */
-    <%_ if (service === 'serviceImpl') { _%>
+<%_ if (service === 'serviceImpl') { _%>
     @Override
-    <%_ } _%>
+<%_ } _%>
     public <%= instanceType %> update(<%= instanceType %> <%= instanceName %>) {
         log.debug("Request to update <%= entityClass %> : {}", <%= instanceName %>);
 <%- include('../../partials_entity/save_template', {viaService: viaService, returnDirectly: true, isUsingMapsId: isUsingMapsId, mapsIdAssoc: mapsIdAssoc, isController: false, isUpdate: true}); -%>
@@ -139,25 +128,25 @@ public class <%= serviceClassName %><% if (service === 'serviceImpl') { %> imple
      * @param pageable the pagination information.<% } %>
      * @return the list of entities.
      */
-    <%_ if (service === 'serviceImpl') { _%>
+<%_ if (service === 'serviceImpl') { _%>
     @Override
-    <%_ } _%>
-    <%_ if (databaseTypeSql) { _%>
+<%_ } _%>
+<%_ if (databaseTypeSql) { _%>
     @ReadOnly
     @Transactional
-    <%_ } _%>
+<%_ } _%>
     public <% if (pagination !== 'no') { %>Page<<%= instanceType %><% } else { %>List<<%= instanceType %><% } %>> findAll(<% if (pagination !== 'no') { %>Pageable pageable<% } %>) {
         log.debug("Request to get all <%= entityClassPlural %>");
-        <%_ if (pagination === 'no') { _%>
+<%_ if (pagination === 'no') { _%>
         return <%= entityInstance %>Repository.<% if (fieldsContainOwnerManyToMany) { %>findAllWithEagerRelationships<% } else { %>findAll<% } %>()<% if (dto === 'mapstruct') { %>.stream()
             .map(<%= entityToDtoReference %>)
             .collect(Collectors.toCollection(LinkedList::new))<% } %>;
-        <%_ } else { _%>
+<%_ } else { _%>
         return <%= entityInstance %>Repository.findAll(pageable)<% if (dto !== 'mapstruct') { %>;<% } else { %>
             .map(<%= entityToDtoReference %>);<% } %>
-        <%_ } _%>
+<%_ } _%>
     }
-    <%_ if (reactive) { _%>
+<%_ if (reactive) { _%>
 
     /**
      * Get all the <%= entityInstancePlural %>.
@@ -168,8 +157,8 @@ public class <%= serviceClassName %><% if (service === 'serviceImpl') { %> imple
         return <%= entityInstance %>ReactiveRepository.findAll()<% if (dto === 'mapstruct') { %>
             .map(<%= entityToDtoReference %>)<% } %>;
     }
-    <%_ } _%>
-    <%_ if (fieldsContainOwnerManyToMany) { _%>
+<%_ } _%>
+<%_ if (fieldsContainOwnerManyToMany) { _%>
 
     /**
      * Get all the <%= entityInstancePlural %> with eager load of many-to-many relationships.
@@ -187,13 +176,13 @@ public class <%= serviceClassName %><% if (service === 'serviceImpl') { %> imple
      * @param id the id of the entity.
      * @return the entity.
      */
-    <%_ if (service === 'serviceImpl') { _%>
+<%_ if (service === 'serviceImpl') { _%>
     @Override
-    <%_ } _%>
-    <%_ if (databaseTypeSql) { _%>
+<%_ } _%>
+<%_ if (databaseTypeSql) { _%>
     @ReadOnly
     @Transactional
-    <%_ } _%>
+<%_ } _%>
     public Optional<<%= instanceType %>> findOne(<%= primaryKey.type %> id) {
         log.debug("Request to get <%= entityClass %> : {}", id);<%- include('../../partials_entity/get_template', {viaService, returnDirectly:true}); -%>
     }
@@ -203,14 +192,14 @@ public class <%= serviceClassName %><% if (service === 'serviceImpl') { %> imple
      *
      * @param id the id of the entity.
      */
-    <%_ if (service === 'serviceImpl') { _%>
+<%_ if (service === 'serviceImpl') { _%>
     @Override
-    <%_ } _%>
+<%_ } _%>
     public void delete(<%= primaryKey.type %> id) {
         log.debug("Request to delete <%= entityClass %> : {}", id);
 <%- include('../../partials_entity/delete_template', {viaService: viaService}); -%>
     }
-    <%_ if (searchEngine === 'elasticsearch') { _%>
+<%_ if (searchEngine === 'elasticsearch') { _%>
 
     /**
      * Search for the <%= entityInstance %> corresponding to the query.
@@ -219,21 +208,21 @@ public class <%= serviceClassName %><% if (service === 'serviceImpl') { %> imple
      * @param pageable the pagination information.<% } %>
      * @return the list of entities.
      */
-    <%_ if (service === 'serviceImpl') { _%>
+  <%_ if (service === 'serviceImpl') { _%>
     @Override
-    <%_ } _%>
-    <%_ if (databaseTypeSql) { _%>
+  <%_ } _%>
+  <%_ if (databaseTypeSql) { _%>
     @ReadOnly
     @Transactional
-    <%_ } _%>
+  <%_ } _%>
     public <% if (pagination !== 'no') { %>Page<<%= instanceType %><% } else { %>List<<%= instanceType %><% } %>> search(String query<% if (pagination !== 'no') { %>, Pageable pageable<% } %>) {
-        <%_ if (pagination === 'no') { _%>
+  <%_ if (pagination === 'no') { _%>
         log.debug("Request to search <%= entityClassPlural %> for query {}", query);<%- include('../../partials_entity/search_stream_template', {viaService: viaService}); -%>
-        <%_ } else { _%>
+  <%_ } else { _%>
         log.debug("Request to search for a page of <%= entityClassPlural %> for query {}", query);
         return <%= entityInstance %>SearchRepository.search(queryStringQuery(query), pageable)<%_ if (dto !== 'mapstruct') { _%>;<% } else { %>
             .map(<%= entityToDtoReference %>);
-        <%_ } } _%>
+  <%_ } } _%>
     }
-    <%_ } _%>
+<%_ } _%>
 }

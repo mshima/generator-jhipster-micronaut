@@ -130,37 +130,11 @@ export const getCacheProviderMavenDefinition = (cacheProvider, javaDependencies)
     },
     hazelcast: {
       base: {
-        properties: [
-          {
-            property: 'hazelcast-spring.version',
-            value: javaDependencies['hazelcast-spring'],
-          },
-        ],
-        dependencies: [
-          javaxCacheApi,
-          {
-            groupId: 'com.hazelcast',
-            artifactId: 'hazelcast-spring',
-
-            version: '${hazelcast-spring.version}',
-          },
-        ],
+        dependencies: [javaxCacheApi],
       },
       hibernateCache: {
-        properties: [
-          {
-            property: 'hazelcast-hibernate53.version',
-            value: javaDependencies['hazelcast-hibernate53'],
-          },
-        ],
-        dependencies: [
-          {
-            groupId: 'com.hazelcast',
-            artifactId: 'hazelcast-hibernate53',
-
-            version: '${hazelcast-hibernate53.version}',
-          },
-        ],
+        // The second level cache in the JCache caches of the Hazelcast instance of the application.
+        dependencies: [hibernateJCache],
       },
     },
     infinispan: {

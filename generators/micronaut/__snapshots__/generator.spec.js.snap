@@ -113,6 +113,9 @@ exports[`SubGenerator server of micronaut JHipster blueprint > run > should succ
   "src/main/java/com/mycompany/myapp/config/Constants.java": {
     "stateCleared": "modified",
   },
+  "src/main/java/com/mycompany/myapp/config/CorsFilter.java": {
+    "stateCleared": "modified",
+  },
   "src/main/java/com/mycompany/myapp/config/DefaultProfileUtil.java": {
     "stateCleared": "modified",
   },
@@ -123,6 +126,9 @@ exports[`SubGenerator server of micronaut JHipster blueprint > run > should succ
     "stateCleared": "modified",
   },
   "src/main/java/com/mycompany/myapp/config/JacksonConfiguration.java": {
+    "stateCleared": "modified",
+  },
+  "src/main/java/com/mycompany/myapp/config/JsonTypesConfiguration.java": {
     "stateCleared": "modified",
   },
   "src/main/java/com/mycompany/myapp/config/LoggingConfiguration.java": {
@@ -177,9 +183,6 @@ exports[`SubGenerator server of micronaut JHipster blueprint > run > should succ
     "stateCleared": "modified",
   },
   "src/main/java/com/mycompany/myapp/security/DatabaseAuthenticationProvider.java": {
-    "stateCleared": "modified",
-  },
-  "src/main/java/com/mycompany/myapp/security/Logout.java": {
     "stateCleared": "modified",
   },
   "src/main/java/com/mycompany/myapp/security/NotAuthenticatedResponse.java": {
@@ -317,6 +320,9 @@ exports[`SubGenerator server of micronaut JHipster blueprint > run > should succ
   "src/main/java/com/mycompany/myapp/web/rest/errors/LoginAlreadyUsedException.java": {
     "stateCleared": "modified",
   },
+  "src/main/java/com/mycompany/myapp/web/rest/errors/ObjectName.java": {
+    "stateCleared": "modified",
+  },
   "src/main/java/com/mycompany/myapp/web/rest/errors/handlers/AbstractThrowableProblemHandler.java": {
     "stateCleared": "modified",
   },
@@ -413,6 +419,12 @@ exports[`SubGenerator server of micronaut JHipster blueprint > run > should succ
   "src/test/java/com/mycompany/myapp/config/CorsTest.java": {
     "stateCleared": "modified",
   },
+  "src/test/java/com/mycompany/myapp/config/CorsWithoutOriginsTest.java": {
+    "stateCleared": "modified",
+  },
+  "src/test/java/com/mycompany/myapp/config/JsonTypesConfigurationTest.java": {
+    "stateCleared": "modified",
+  },
   "src/test/java/com/mycompany/myapp/domain/AssertUtils.java": {
     "stateCleared": "modified",
   },
@@ -456,6 +468,9 @@ exports[`SubGenerator server of micronaut JHipster blueprint > run > should succ
     "stateCleared": "modified",
   },
   "src/test/java/com/mycompany/myapp/web/rest/PublicUserResourceIT.java": {
+    "stateCleared": "modified",
+  },
+  "src/test/java/com/mycompany/myapp/web/rest/SortValidatorTest.java": {
     "stateCleared": "modified",
   },
   "src/test/java/com/mycompany/myapp/web/rest/UserJWTControllerIT.java": {
@@ -637,6 +652,9 @@ exports[`SubGenerator server of micronaut JHipster blueprint > with gradle build
   "src/main/java/com/mycompany/myapp/config/Constants.java": {
     "stateCleared": "modified",
   },
+  "src/main/java/com/mycompany/myapp/config/CorsFilter.java": {
+    "stateCleared": "modified",
+  },
   "src/main/java/com/mycompany/myapp/config/DefaultProfileUtil.java": {
     "stateCleared": "modified",
   },
@@ -647,6 +665,9 @@ exports[`SubGenerator server of micronaut JHipster blueprint > with gradle build
     "stateCleared": "modified",
   },
   "src/main/java/com/mycompany/myapp/config/JacksonConfiguration.java": {
+    "stateCleared": "modified",
+  },
+  "src/main/java/com/mycompany/myapp/config/JsonTypesConfiguration.java": {
     "stateCleared": "modified",
   },
   "src/main/java/com/mycompany/myapp/config/LoggingConfiguration.java": {
@@ -701,9 +722,6 @@ exports[`SubGenerator server of micronaut JHipster blueprint > with gradle build
     "stateCleared": "modified",
   },
   "src/main/java/com/mycompany/myapp/security/DatabaseAuthenticationProvider.java": {
-    "stateCleared": "modified",
-  },
-  "src/main/java/com/mycompany/myapp/security/Logout.java": {
     "stateCleared": "modified",
   },
   "src/main/java/com/mycompany/myapp/security/NotAuthenticatedResponse.java": {
@@ -841,6 +859,9 @@ exports[`SubGenerator server of micronaut JHipster blueprint > with gradle build
   "src/main/java/com/mycompany/myapp/web/rest/errors/LoginAlreadyUsedException.java": {
     "stateCleared": "modified",
   },
+  "src/main/java/com/mycompany/myapp/web/rest/errors/ObjectName.java": {
+    "stateCleared": "modified",
+  },
   "src/main/java/com/mycompany/myapp/web/rest/errors/handlers/AbstractThrowableProblemHandler.java": {
     "stateCleared": "modified",
   },
@@ -937,6 +958,12 @@ exports[`SubGenerator server of micronaut JHipster blueprint > with gradle build
   "src/test/java/com/mycompany/myapp/config/CorsTest.java": {
     "stateCleared": "modified",
   },
+  "src/test/java/com/mycompany/myapp/config/CorsWithoutOriginsTest.java": {
+    "stateCleared": "modified",
+  },
+  "src/test/java/com/mycompany/myapp/config/JsonTypesConfigurationTest.java": {
+    "stateCleared": "modified",
+  },
   "src/test/java/com/mycompany/myapp/domain/AssertUtils.java": {
     "stateCleared": "modified",
   },
@@ -980,6 +1007,9 @@ exports[`SubGenerator server of micronaut JHipster blueprint > with gradle build
     "stateCleared": "modified",
   },
   "src/test/java/com/mycompany/myapp/web/rest/PublicUserResourceIT.java": {
+    "stateCleared": "modified",
+  },
+  "src/test/java/com/mycompany/myapp/web/rest/SortValidatorTest.java": {
     "stateCleared": "modified",
   },
   "src/test/java/com/mycompany/myapp/web/rest/UserJWTControllerIT.java": {
@@ -1125,6 +1155,9 @@ exports[`SubGenerator server of micronaut JHipster blueprint > with maven build 
   "src/main/java/com/mycompany/myapp/config/Constants.java": {
     "stateCleared": "modified",
   },
+  "src/main/java/com/mycompany/myapp/config/CorsFilter.java": {
+    "stateCleared": "modified",
+  },
   "src/main/java/com/mycompany/myapp/config/DefaultProfileUtil.java": {
     "stateCleared": "modified",
   },
@@ -1135,6 +1168,9 @@ exports[`SubGenerator server of micronaut JHipster blueprint > with maven build 
     "stateCleared": "modified",
   },
   "src/main/java/com/mycompany/myapp/config/JacksonConfiguration.java": {
+    "stateCleared": "modified",
+  },
+  "src/main/java/com/mycompany/myapp/config/JsonTypesConfiguration.java": {
     "stateCleared": "modified",
   },
   "src/main/java/com/mycompany/myapp/config/LoggingConfiguration.java": {
@@ -1189,9 +1225,6 @@ exports[`SubGenerator server of micronaut JHipster blueprint > with maven build 
     "stateCleared": "modified",
   },
   "src/main/java/com/mycompany/myapp/security/DatabaseAuthenticationProvider.java": {
-    "stateCleared": "modified",
-  },
-  "src/main/java/com/mycompany/myapp/security/Logout.java": {
     "stateCleared": "modified",
   },
   "src/main/java/com/mycompany/myapp/security/NotAuthenticatedResponse.java": {
@@ -1329,6 +1362,9 @@ exports[`SubGenerator server of micronaut JHipster blueprint > with maven build 
   "src/main/java/com/mycompany/myapp/web/rest/errors/LoginAlreadyUsedException.java": {
     "stateCleared": "modified",
   },
+  "src/main/java/com/mycompany/myapp/web/rest/errors/ObjectName.java": {
+    "stateCleared": "modified",
+  },
   "src/main/java/com/mycompany/myapp/web/rest/errors/handlers/AbstractThrowableProblemHandler.java": {
     "stateCleared": "modified",
   },
@@ -1425,6 +1461,12 @@ exports[`SubGenerator server of micronaut JHipster blueprint > with maven build 
   "src/test/java/com/mycompany/myapp/config/CorsTest.java": {
     "stateCleared": "modified",
   },
+  "src/test/java/com/mycompany/myapp/config/CorsWithoutOriginsTest.java": {
+    "stateCleared": "modified",
+  },
+  "src/test/java/com/mycompany/myapp/config/JsonTypesConfigurationTest.java": {
+    "stateCleared": "modified",
+  },
   "src/test/java/com/mycompany/myapp/domain/AssertUtils.java": {
     "stateCleared": "modified",
   },
@@ -1468,6 +1510,9 @@ exports[`SubGenerator server of micronaut JHipster blueprint > with maven build 
     "stateCleared": "modified",
   },
   "src/test/java/com/mycompany/myapp/web/rest/PublicUserResourceIT.java": {
+    "stateCleared": "modified",
+  },
+  "src/test/java/com/mycompany/myapp/web/rest/SortValidatorTest.java": {
     "stateCleared": "modified",
   },
   "src/test/java/com/mycompany/myapp/web/rest/UserJWTControllerIT.java": {
@@ -1616,6 +1661,9 @@ exports[`SubGenerator server of micronaut JHipster blueprint > with some entitie
   "src/main/java/com/mycompany/myapp/config/Constants.java": {
     "stateCleared": "modified",
   },
+  "src/main/java/com/mycompany/myapp/config/CorsFilter.java": {
+    "stateCleared": "modified",
+  },
   "src/main/java/com/mycompany/myapp/config/DefaultProfileUtil.java": {
     "stateCleared": "modified",
   },
@@ -1626,6 +1674,9 @@ exports[`SubGenerator server of micronaut JHipster blueprint > with some entitie
     "stateCleared": "modified",
   },
   "src/main/java/com/mycompany/myapp/config/JacksonConfiguration.java": {
+    "stateCleared": "modified",
+  },
+  "src/main/java/com/mycompany/myapp/config/JsonTypesConfiguration.java": {
     "stateCleared": "modified",
   },
   "src/main/java/com/mycompany/myapp/config/LoggingConfiguration.java": {
@@ -1686,9 +1737,6 @@ exports[`SubGenerator server of micronaut JHipster blueprint > with some entitie
     "stateCleared": "modified",
   },
   "src/main/java/com/mycompany/myapp/security/DatabaseAuthenticationProvider.java": {
-    "stateCleared": "modified",
-  },
-  "src/main/java/com/mycompany/myapp/security/Logout.java": {
     "stateCleared": "modified",
   },
   "src/main/java/com/mycompany/myapp/security/NotAuthenticatedResponse.java": {
@@ -1835,6 +1883,9 @@ exports[`SubGenerator server of micronaut JHipster blueprint > with some entitie
   "src/main/java/com/mycompany/myapp/web/rest/errors/LoginAlreadyUsedException.java": {
     "stateCleared": "modified",
   },
+  "src/main/java/com/mycompany/myapp/web/rest/errors/ObjectName.java": {
+    "stateCleared": "modified",
+  },
   "src/main/java/com/mycompany/myapp/web/rest/errors/handlers/AbstractThrowableProblemHandler.java": {
     "stateCleared": "modified",
   },
@@ -1937,6 +1988,12 @@ exports[`SubGenerator server of micronaut JHipster blueprint > with some entitie
   "src/test/java/com/mycompany/myapp/config/CorsTest.java": {
     "stateCleared": "modified",
   },
+  "src/test/java/com/mycompany/myapp/config/CorsWithoutOriginsTest.java": {
+    "stateCleared": "modified",
+  },
+  "src/test/java/com/mycompany/myapp/config/JsonTypesConfigurationTest.java": {
+    "stateCleared": "modified",
+  },
   "src/test/java/com/mycompany/myapp/domain/AssertUtils.java": {
     "stateCleared": "modified",
   },
@@ -1998,6 +2055,9 @@ exports[`SubGenerator server of micronaut JHipster blueprint > with some entitie
     "stateCleared": "modified",
   },
   "src/test/java/com/mycompany/myapp/web/rest/PublicUserResourceIT.java": {
+    "stateCleared": "modified",
+  },
+  "src/test/java/com/mycompany/myapp/web/rest/SortValidatorTest.java": {
     "stateCleared": "modified",
   },
   "src/test/java/com/mycompany/myapp/web/rest/UserJWTControllerIT.java": {

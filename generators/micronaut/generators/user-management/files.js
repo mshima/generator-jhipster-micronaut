@@ -22,9 +22,6 @@ import {
   javaTestPackageTemplatesBlock,
 } from 'generator-jhipster/generators/java/support';
 
-const shouldSkipUserManagement = generator =>
-  generator.skipUserManagement && (generator.applicationType !== 'monolith' || generator.authenticationType !== 'oauth2');
-
 /**
  * The users of the application: the User and Authority entities, their repositories, services and resources, the account,
  * the authentication by the users of the database and the mails.
@@ -46,23 +43,23 @@ export const userManagementFiles = {
   ],
   domain: [
     javaMainPackageTemplatesBlock({
-      condition: generator => !generator.skipUserManagement || generator.authenticationTypeOauth2,
+      condition: generator => !generator.skipUserManagement,
       templates: ['domain/Authority.java', 'domain/User.java'],
     }),
   ],
   repository: [
     javaMainPackageTemplatesBlock({
-      condition: generator => !generator.skipUserManagement || generator.authenticationTypeOauth2,
+      condition: generator => !generator.skipUserManagement,
       templates: ['repository/AuthorityRepository.java', 'repository/UserRepository.java'],
     }),
   ],
   security: [
     javaMainPackageTemplatesBlock({
-      condition: generator => !generator.skipUserManagement || generator.authenticationTypeOauth2,
-      templates: ['security/Logout.java', 'security/UserNotActivatedException.java'],
+      condition: generator => !generator.skipUserManagement,
+      templates: ['security/UserNotActivatedException.java'],
     }),
     javaMainPackageTemplatesBlock({
-      condition: generator => !generator.skipUserManagement && generator.authenticationType !== 'oauth2',
+      condition: generator => !generator.skipUserManagement,
       templates: ['security/PasswordEncoder.java', 'security/BcryptPasswordEncoder.java', 'security/DatabaseAuthenticationProvider.java'],
     }),
   ],
@@ -84,7 +81,7 @@ export const userManagementFiles = {
     }),
     javaMainPackageTemplatesBlock({
       // The refusals of the registration and of the change of password.
-      condition: generator => !generator.skipUserManagement && generator.authenticationType !== 'oauth2',
+      condition: generator => !generator.skipUserManagement,
       templates: [
         'service/EmailAlreadyUsedException.java',
         'service/InvalidPasswordException.java',
@@ -111,13 +108,13 @@ export const userManagementFiles = {
       templates: ['web/rest/AuthorityResource.java', 'web/rest/PublicUserResource.java'],
     }),
     javaMainPackageTemplatesBlock({
-      condition: generator => !generator.skipUserManagement || generator.authenticationTypeOauth2,
+      condition: generator => !generator.skipUserManagement,
       templates: ['web/rest/AccountResource.java'],
     }),
   ],
   securityTest: [
     javaTestPackageTemplatesBlock({
-      condition: generator => !shouldSkipUserManagement(generator) && generator.authenticationType !== 'oauth2',
+      condition: generator => !generator.skipUserManagement,
       templates: ['security/DomainUserDetailsServiceIT.java'],
     }),
   ],
@@ -127,7 +124,7 @@ export const userManagementFiles = {
       templates: ['service/mapper/UserMapperIT.java', 'service/MailServiceIT.java'],
     }),
     javaTestPackageTemplatesBlock({
-      condition: generator => !shouldSkipUserManagement(generator),
+      condition: generator => !generator.skipUserManagement,
       templates: ['service/UserServiceIT.java'],
     }),
   ],

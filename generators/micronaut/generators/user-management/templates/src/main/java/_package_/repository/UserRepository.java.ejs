@@ -25,14 +25,12 @@ public interface UserRepository extends JpaRepository<User, <%= user.primaryKey.
 <%_ if (usesCache) { _%>
     public static String USERS_CACHE = "usersByLogin";
 <%_ } _%>
-    <% if (authenticationType !== 'oauth2') { %>
 
     public Optional<User> findOneByActivationKey(String activationKey);
 
     public List<User> findAllByActivatedFalseAndCreatedDateBefore(Instant dateTime);
 
     public Optional<User> findOneByResetKey(String resetKey);
-    <% } %>
 
     public Optional<User> findOneByEmailIgnoreCase(String email);
 

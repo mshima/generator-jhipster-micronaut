@@ -4,6 +4,7 @@ import <%= packageName %>.config.Constants;
 
 import <%= packageName %>.domain.Authority;
 import <%= packageName %>.domain.User;
+import <%= packageName %>.web.rest.errors.ObjectName;
 import io.micronaut.core.annotation.Introspected;
 
 import jakarta.validation.constraints.Email;
@@ -18,6 +19,7 @@ import java.util.stream.Collectors;
  * A DTO representing a user, with their authorities.
  */
 @Introspected
+@ObjectName("userManagement")
 public class <%= user.adminUserDto %> {
 
     private <%= user.primaryKey.type %> id;

@@ -10,19 +10,18 @@ import <%= packageName %>.domain.User;
 import <%= packageName %>.repository.AuthorityRepository;
 import <%= packageName %>.repository.UserRepository;
 import <%= packageName %>.security.AuthoritiesConstants;
-<%_ if (authenticationType !== 'oauth2') { _%>
 import <%= packageName %>.security.PasswordEncoder;
+import <%= packageName %>.service.EmailAlreadyUsedException;
 import <%= packageName %>.service.MailService;
-<%_ } _%>
 import <%= packageName %>.service.UserService;
+import <%= packageName %>.service.UsernameAlreadyUsedException;
 import <%= packageName %>.service.dto.PasswordChangeDTO;
 import <%= packageName %>.service.dto.<%= user.adminUserDto %>;
-<%_ if (authenticationType !== 'oauth2') { _%>
 import <%= packageName %>.web.rest.errors.ErrorConstants;
 import <%= packageName %>.web.rest.vm.KeyAndPasswordVM;
-<%_ } _%>
 import <%= packageName %>.web.rest.vm.ManagedUserVM;
 import io.micronaut.context.annotation.Property;
+import io.micronaut.context.annotation.Value;
 import io.micronaut.core.type.Argument;
 import io.micronaut.http.HttpRequest;
 import io.micronaut.http.HttpResponse;
@@ -42,6 +41,8 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import jakarta.inject.Inject;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -64,18 +65,18 @@ public class AccountResourceIT {
     @Inject UserRepository userRepository;
     @Inject AuthorityRepository authorityRepository;
     @Inject UserService userService;
-<%_ if (authenticationType !== 'oauth2') { _%>
     @Inject PasswordEncoder passwordEncoder;
     @Inject MailService mailService;
-<%_ } _%>
     @Inject @Client("/") Rx3HttpClient client;
+
+    @Value("${jhipster.clientApp.name}")
+    String applicationName;
 
     @MockBean(UserService.class)
     UserService userService() {
         return mock(UserService.class);
     }
 
-<%_ if (authenticationType !== 'oauth2') { _%>
     @MockBean(MailService.class)
     MailService mailService() {
         return mock(MailService.class);
@@ -94,7 +95,6 @@ public class AccountResourceIT {
         assertThat(response.status().getCode()).isEqualTo(HttpStatus.UNAUTHORIZED.getCode());
         assertThat(response.getBody(String.class)).isEmpty();
     }
-<%_ } _%>
 
     @Test
     public void testGetExistingAccount() {
@@ -134,7 +134,6 @@ public class AccountResourceIT {
         assertThat(problem(response).get("title")).isEqualTo("Account resource request invalid");
     }
 
-<%_ if (authenticationType !== 'oauth2') { _%>
     @Test
     public void testRegisterValid() {
         ManagedUserVM validUser = new ManagedUserVM();
@@ -174,6 +173,69 @@ public class AccountResourceIT {
 
         Optional<User> user = userRepository.findOneByEmailIgnoreCase("funky@example.com");
         assertThat(user.isPresent()).isFalse();
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    public void testRegisterInvalidFieldsOfAUser() {
+        ManagedUserVM invalidUser = new ManagedUserVM();
+        invalidUser.setLogin("funky-log!n"); // <-- invalid
+        invalidUser.setPassword("password");
+        invalidUser.setEmail("funky@example.com");
+        invalidUser.setLangKey(Constants.DEFAULT_LANGUAGE);
+
+        HttpResponse<?> response = exchange(client, HttpRequest.POST("/api/register", invalidUser));
+
+        assertThat(response.status().getCode()).isEqualTo(HttpStatus.BAD_REQUEST.getCode());
+        assertThat(problem(response).get("message")).isEqualTo(ErrorConstants.ERR_VALIDATION);
+        assertThat(problem(response).get("detail")).isEqualTo(ErrorConstants.VALIDATION_DETAIL);
+        List<Map<String, String>> fieldErrors = (List<Map<String, String>>) problem(response).get("fieldErrors");
+        assertThat(fieldErrors)
+            .extracting(error -> error.get("objectName"))
+            .containsOnly("userManagement");
+        assertThat(fieldErrors)
+            .extracting(error -> error.get("field"))
+            .containsOnly("login");
+    }
+
+    @Test
+    public void testRegisterDuplicateLogin() {
+        when(userService.registerUser(any(), anyString())).thenThrow(new UsernameAlreadyUsedException());
+        ManagedUserVM duplicatedUser = new ManagedUserVM();
+        duplicatedUser.setLogin("alice");
+        duplicatedUser.setPassword("password");
+        duplicatedUser.setEmail("alice@example.com");
+        duplicatedUser.setLangKey(Constants.DEFAULT_LANGUAGE);
+
+        HttpResponse<?> response = exchange(client, HttpRequest.POST("/api/register", duplicatedUser));
+
+        assertThat(response.status().getCode()).isEqualTo(HttpStatus.BAD_REQUEST.getCode());
+        assertThat(problem(response).get("type")).isEqualTo(ErrorConstants.LOGIN_ALREADY_USED_TYPE.toString());
+        assertThat(problem(response).get("message")).isEqualTo("error.userexists");
+        assertThat(problem(response).get("params")).isEqualTo("userManagement");
+        assertThat(problem(response)).doesNotContainKey("detail");
+        assertThat(response.header("X-" + applicationName + "-error")).isEqualTo("error.userexists");
+        assertThat(response.header("X-" + applicationName + "-params")).isEqualTo("userManagement");
+    }
+
+    @Test
+    public void testRegisterDuplicateEmail() {
+        when(userService.registerUser(any(), anyString())).thenThrow(new EmailAlreadyUsedException());
+        ManagedUserVM duplicatedUser = new ManagedUserVM();
+        duplicatedUser.setLogin("alice");
+        duplicatedUser.setPassword("password");
+        duplicatedUser.setEmail("alice@example.com");
+        duplicatedUser.setLangKey(Constants.DEFAULT_LANGUAGE);
+
+        HttpResponse<?> response = exchange(client, HttpRequest.POST("/api/register", duplicatedUser));
+
+        assertThat(response.status().getCode()).isEqualTo(HttpStatus.BAD_REQUEST.getCode());
+        assertThat(problem(response).get("type")).isEqualTo(ErrorConstants.EMAIL_ALREADY_USED_TYPE.toString());
+        assertThat(problem(response).get("message")).isEqualTo("error.emailexists");
+        assertThat(problem(response).get("params")).isEqualTo("userManagement");
+        assertThat(problem(response)).doesNotContainKey("detail");
+        assertThat(response.header("X-" + applicationName + "-error")).isEqualTo("error.emailexists");
+        assertThat(response.header("X-" + applicationName + "-params")).isEqualTo("userManagement");
     }
 
 
@@ -479,6 +541,22 @@ public class AccountResourceIT {
     }
 
     @Test
+    public void testRequestPasswordResetWithAnUnknownEmail() {
+        when(userService.requestPasswordReset(anyString())).thenReturn(Optional.empty());
+
+        HttpResponse<?> response = exchange(
+            client,
+            HttpRequest.POST("/api/account/reset-password/init", "unknown@example.com").contentType("text/plain")
+        );
+
+        // the same answer as for a known e-mail: nothing tells whether the e-mail has an account
+        assertThat(response.status().getCode()).isEqualTo(HttpStatus.OK.getCode());
+        assertThat(response.getBody()).isEmpty();
+        assertThat(response.getHeaders().names()).noneMatch(name -> name.toLowerCase().startsWith("x-" + applicationName.toLowerCase()));
+        verify(mailService, never()).sendPasswordResetMail(any());
+    }
+
+    @Test
     public void testChangePasswordOverTheLimit() {
         String newPassword = "a".repeat(ManagedUserVM.PASSWORD_MAX_LENGTH + 1);
 
@@ -517,5 +595,4 @@ public class AccountResourceIT {
         assertThat(problem(response).get("type")).isEqualTo(ErrorConstants.INVALID_PASSWORD_TYPE.toString());
         verify(userService, never()).completePasswordReset(anyString(), anyString());
     }
-<%_ } _%>
 }

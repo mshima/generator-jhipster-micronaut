@@ -1,5 +1,5 @@
 import BaseApplicationGenerator from 'generator-jhipster/generators/base-application';
-import { javaMainPackageTemplatesBlock } from 'generator-jhipster/generators/java/support';
+import { javaMainPackageTemplatesBlock, javaTestPackageTemplatesBlock } from 'generator-jhipster/generators/java/support';
 
 export default class extends BaseApplicationGenerator {
   async beforeQueue() {
@@ -13,10 +13,44 @@ export default class extends BaseApplicationGenerator {
         await this.writeFiles({
           blocks: [
             javaMainPackageTemplatesBlock({
+              // The access tokens of the identity provider: their roles, their audience, no validation by the user info.
+              templates: [
+                'security/oauth2/AudienceValidator.java',
+                'security/oauth2/ClaimsRolesFinder.java',
+                'security/oauth2/UserInfoTokenValidationFactory.java',
+              ],
+            }),
+            javaTestPackageTemplatesBlock({
+              templates: ['security/oauth2/AccessTokenIT.java', 'security/oauth2/AudienceValidatorTest.java'],
+            }),
+            javaMainPackageTemplatesBlock({
+              // The principal of a token, an access token or the token of the login cookie: its preferred_username, as in Spring.
+              templates: ['security/oauth2/PreferredUsernameAuthenticationFactory.java'],
+            }),
+            javaMainPackageTemplatesBlock({
+              // The issuer of a token in a monolith, whose login cookie is a token of the application; a microservice has Micronaut's issuer validator.
+              condition: ctx => !ctx.applicationTypeMicroservice,
+              templates: ['security/oauth2/IssuerValidator.java'],
+            }),
+            javaMainPackageTemplatesBlock({
+              // The login through the identity provider and the logout, which a microservice, a resource server only, has not.
+              condition: ctx => ctx.generateAuthenticationApi,
               templates: [
                 'security/ApiLogoutController.java',
                 'security/JHipsterOpenIdUserDetailsMapper.java',
                 'security/JHipsterEndSessionEndpoint.java',
+                'security/Logout.java',
+                'security/oauth2/CallbackStateFilter.java',
+                'web/rest/AccountResource.java',
+                'web/rest/AuthInfoResource.java',
+              ],
+            }),
+            javaTestPackageTemplatesBlock({
+              condition: ctx => ctx.generateAuthenticationApi,
+              templates: [
+                'security/oauth2/CallbackStateFilterIT.java',
+                'web/rest/AccountResourceIT.java',
+                'web/rest/AuthInfoResourceIT.java',
               ],
             }),
           ],

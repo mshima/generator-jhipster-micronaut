@@ -90,8 +90,10 @@ public class PathSecurityRule implements SecurityRule<HttpRequest<?>> {
 <%_ } _%>
 <%_ if (authenticationTypeOauth2) { _%>
         new PathRule("/api/auth-info", Access.PERMIT_ALL),
+  <%_ if (!applicationTypeMicroservice) { _%>
         new PathRule("/oauth2/**", Access.PERMIT_ALL),
         new PathRule("/logout", Access.PERMIT_ALL),
+  <%_ } _%>
 <%_ } else if (authenticationTypeSession) { _%>
         new PathRule("/api/logout", Access.PERMIT_ALL),
 <%_ } _%>

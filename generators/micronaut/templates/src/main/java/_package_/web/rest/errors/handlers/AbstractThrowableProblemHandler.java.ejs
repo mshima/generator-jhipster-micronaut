@@ -12,10 +12,13 @@ import org.zalando.problem.Problem;
 import org.zalando.problem.ThrowableProblem;
 
 /**
- * The response of a problem the application throws, with the alert headers of a {@link BadRequestAlertException}.
+ * The response of a problem the application throws, with the alert headers of a {@link BadRequestAlertException},
+ * and of any other error of the application with a message key {@code error.*} and its params.
  */
 @Singleton
 public class AbstractThrowableProblemHandler extends ProblemHandler implements ExceptionHandler<ThrowableProblem, HttpResponse<Problem>> {
+
+    private static final String ERROR_PREFIX = "error.";
 
     @Value("${jhipster.clientApp.name}")
     private String applicationName;
@@ -31,6 +34,20 @@ public class AbstractThrowableProblemHandler extends ProblemHandler implements E
                 alert.getEntityName(),
                 alert.getErrorKey(),
                 alert.getDefaultMessage()
+            );
+        } else if (
+            exception.getParameters().get("message") instanceof String message &&
+            message.startsWith(ERROR_PREFIX) &&
+            exception.getParameters().get("params") instanceof String entityName
+        ) {
+            // an error of the application thrown by a service, like a login already used in a registration
+            HeaderUtil.createFailureAlert(
+                response.getHeaders(),
+                applicationName,
+                true,
+                entityName,
+                message.substring(ERROR_PREFIX.length()),
+                message
             );
         }
         return response;

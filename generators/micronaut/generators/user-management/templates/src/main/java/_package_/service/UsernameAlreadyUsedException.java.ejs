@@ -6,8 +6,8 @@ import org.zalando.problem.AbstractThrowableProblem;
 import org.zalando.problem.Status;
 
 /**
- * The refusal of the service, told in the detail of the problem: it is not an alert of a resource, and has no alert
- * headers.
+ * The refusal of the service: an error of the application, without detail, whose message and params are also the
+ * alert headers of the answer.
  */
 public class UsernameAlreadyUsedException extends AbstractThrowableProblem {
 
@@ -16,9 +16,9 @@ public class UsernameAlreadyUsedException extends AbstractThrowableProblem {
     public UsernameAlreadyUsedException() {
         super(
             ErrorConstants.LOGIN_ALREADY_USED_TYPE,
-            null,
+            Status.BAD_REQUEST.getReasonPhrase(),
             Status.BAD_REQUEST,
-            "Login name already used!",
+            null,
             null,
             null,
             Map.of("message", "error.userexists", "params", "userManagement")

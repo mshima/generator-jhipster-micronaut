@@ -1,0 +1,65 @@
+package <%= packageName %>.config;
+
+import static <%= packageName %>.config.CorsTest.assertNoCorsHeader;
+import static <%= packageName %>.config.CorsTest.preflight;
+import static <%= packageName %>.security.TestAuthenticationFetcher.asUser;
+import static <%= packageName %>.test.util.TestUtil.exchange;
+import static org.assertj.core.api.Assertions.assertThat;
+
+<%_ if (cacheProvider === 'redis') { _%>
+import <%= packageName %>.RedisTestContainerExtension;
+<%_ } _%>
+import io.micronaut.http.HttpHeaders;
+import io.micronaut.http.HttpRequest;
+import io.micronaut.http.HttpResponse;
+import io.micronaut.http.HttpStatus;
+import io.micronaut.http.client.annotation.Client;
+import io.micronaut.rxjava3.http.client.Rx3HttpClient;
+import io.micronaut.test.extensions.junit5.annotation.MicronautTest;
+import jakarta.inject.Inject;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+<%_ if (cacheProvider === 'redis') { _%>
+import org.junit.jupiter.api.extension.ExtendWith;
+<%_ } _%>
+
+/**
+ * Integration tests of an application without allowed origins, as in production: no response has a CORS header.
+ */
+<%_ if (cacheProvider === 'redis') { _%>
+@ExtendWith(RedisTestContainerExtension.class)
+<%_ } _%>
+@MicronautTest
+public class CorsWithoutOriginsTest {
+
+    @Inject
+    @Client("/")
+    Rx3HttpClient client;
+
+    @Test
+    public void preflightFollowsThePathRulesWithoutCorsHeader() {
+        for (String origin : List.of("http://localhost:8100", "http://other.domain.com")) {
+            HttpResponse<?> response = exchange(client, preflight("/api/test-cors", origin, "GET", "authorization"));
+
+            assertThat(response.status().getCode()).as(origin).isEqualTo(HttpStatus.UNAUTHORIZED.getCode());
+            assertNoCorsHeader(response);
+
+            response = exchange(client, asUser(preflight("/api/test-cors", origin, "GET", "authorization")));
+
+            assertThat(response.status().getCode()).as(origin).isEqualTo(HttpStatus.OK.getCode());
+            assertThat(response.header(HttpHeaders.ALLOW)).contains("GET", "POST", "OPTIONS");
+            assertNoCorsHeader(response);
+        }
+    }
+
+    @Test
+    public void requestOfAnyOriginHasNoCorsHeader() {
+        for (String origin : List.of("http://localhost:8100", "http://other.domain.com")) {
+            HttpResponse<?> response = exchange(client, asUser(HttpRequest.GET("/api/test-cors")).header(HttpHeaders.ORIGIN, origin));
+
+            assertThat(response.status().getCode()).as(origin).isEqualTo(HttpStatus.OK.getCode());
+            assertNoCorsHeader(response);
+            assertThat(response.getHeaders().contains(HttpHeaders.VARY)).isFalse();
+        }
+    }
+}

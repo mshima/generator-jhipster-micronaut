@@ -1,6 +1,7 @@
-package <%=packageName%>.util;
+package <%= packageName %>.util;
 
 import io.micronaut.context.annotation.ConfigurationProperties;
+import java.util.List;
 import tech.jhipster.config.JHipsterDefaults;
 
 @ConfigurationProperties("jhipster")
@@ -9,11 +10,19 @@ public class JHipsterProperties {
     private Cache cache;
     private Mail mail;
     private Logging logging;
+    private Cors cors;
+<%_ if (authenticationTypeOauth2) { _%>
+    private Security security;
+<%_ } _%>
 
-    public JHipsterProperties(Cache cache, Mail mail, Logging logging) {
+    public JHipsterProperties(Cache cache, Mail mail, Logging logging, Cors cors<% if (authenticationTypeOauth2) { %>, Security security<% } %>) {
         this.cache = cache;
         this.mail = mail;
         this.logging = logging;
+        this.cors = cors;
+<%_ if (authenticationTypeOauth2) { _%>
+        this.security = security;
+<%_ } _%>
     }
 
     public Cache getCache() {
@@ -28,6 +37,10 @@ public class JHipsterProperties {
         return logging;
     }
 
+    public Cors getCors() {
+        return cors;
+    }
+
     public void setCache(Cache cache) {
         this.cache = cache;
     }
@@ -38,6 +51,122 @@ public class JHipsterProperties {
 
     public void setLogging(Logging logging) {
         this.logging = logging;
+    }
+
+    public void setCors(Cors cors) {
+        this.cors = cors;
+    }
+<%_ if (authenticationTypeOauth2) { _%>
+
+    public Security getSecurity() {
+        return security;
+    }
+
+    public void setSecurity(Security security) {
+        this.security = security;
+    }
+
+    @ConfigurationProperties("security")
+    public static class Security {
+
+        private final Oauth2 oauth2;
+
+        public Security(Oauth2 oauth2) {
+            this.oauth2 = oauth2;
+        }
+
+        public Oauth2 getOauth2() {
+            return oauth2;
+        }
+
+        /**
+         * The access tokens of the identity provider the application accepts: one of them in their audience.
+         */
+        @ConfigurationProperties("oauth2")
+        public static class Oauth2 {
+
+            private List<String> audience = List.of("account", "api://default");
+
+            public List<String> getAudience() {
+                return audience;
+            }
+
+            public void setAudience(List<String> audience) {
+                this.audience = audience;
+            }
+        }
+    }
+<%_ } _%>
+
+    /**
+     * The cross-origin requests the application accepts: none without an allowed origin.
+     */
+    @ConfigurationProperties("cors")
+    public static class Cors {
+
+        private List<String> allowedOrigins = List.of();
+        private List<String> allowedOriginPatterns = List.of();
+        private List<String> allowedMethods = List.of("*");
+        private List<String> allowedHeaders = List.of("*");
+        private List<String> exposedHeaders = List.of();
+        private boolean allowCredentials = false;
+        private long maxAge = 1800;
+
+        public List<String> getAllowedOrigins() {
+            return this.allowedOrigins;
+        }
+
+        public void setAllowedOrigins(List<String> allowedOrigins) {
+            this.allowedOrigins = allowedOrigins;
+        }
+
+        public List<String> getAllowedOriginPatterns() {
+            return this.allowedOriginPatterns;
+        }
+
+        public void setAllowedOriginPatterns(List<String> allowedOriginPatterns) {
+            this.allowedOriginPatterns = allowedOriginPatterns;
+        }
+
+        public List<String> getAllowedMethods() {
+            return this.allowedMethods;
+        }
+
+        public void setAllowedMethods(List<String> allowedMethods) {
+            this.allowedMethods = allowedMethods;
+        }
+
+        public List<String> getAllowedHeaders() {
+            return this.allowedHeaders;
+        }
+
+        public void setAllowedHeaders(List<String> allowedHeaders) {
+            this.allowedHeaders = allowedHeaders;
+        }
+
+        public List<String> getExposedHeaders() {
+            return this.exposedHeaders;
+        }
+
+        public void setExposedHeaders(List<String> exposedHeaders) {
+            this.exposedHeaders = exposedHeaders;
+        }
+
+        public boolean isAllowCredentials() {
+            return this.allowCredentials;
+        }
+
+        public void setAllowCredentials(boolean allowCredentials) {
+            this.allowCredentials = allowCredentials;
+        }
+
+        public long getMaxAge() {
+            return this.maxAge;
+        }
+
+        public void setMaxAge(long maxAge) {
+            this.maxAge = maxAge;
+        }
     }
 
     @ConfigurationProperties("logging")

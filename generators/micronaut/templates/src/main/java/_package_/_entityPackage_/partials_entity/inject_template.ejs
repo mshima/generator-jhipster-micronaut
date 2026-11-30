@@ -50,11 +50,8 @@
             beans.push({class: `${mapsIdEntity}Repository`, instance: mapsIdRepoInstance});
         }
     }
-    if (saveUserSnapshot && (viaService || constructorName.endsWith('Resource'))) {
-        beans.push({class: 'UserRepository', instance: 'userRepository'});
-    }
     if (isController === true) {
-        if (!readOnly) {
+        if (!readOnly && updatableEntity) {
             beans.push({class: 'MergePatch', instance: 'mergePatch'});
         }
         if (pagination !== 'no') {

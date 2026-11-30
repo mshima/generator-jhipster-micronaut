@@ -1,0 +1,255 @@
+package <%= packageName %>.config;
+
+import <%= packageName %>.util.JHipsterProperties;
+import io.micronaut.context.annotation.Replaces;
+import io.micronaut.core.annotation.Nullable;
+import io.micronaut.core.order.Ordered;
+import io.micronaut.core.util.AntPathMatcher;
+import io.micronaut.http.HttpHeaders;
+import io.micronaut.http.HttpMethod;
+import io.micronaut.http.HttpRequest;
+import io.micronaut.http.HttpResponse;
+import io.micronaut.http.HttpStatus;
+import io.micronaut.http.MutableHttpResponse;
+import io.micronaut.http.annotation.RequestFilter;
+import io.micronaut.http.annotation.ResponseFilter;
+import io.micronaut.http.annotation.ServerFilter;
+import io.micronaut.http.filter.ServerFilterPhase;
+import io.micronaut.http.server.util.HttpHostResolver;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * The cross-origin requests (CORS) of the API, of the management and of the API docs, for the origins the application
+ * allows ({@code jhipster.cors}): without an allowed origin there is no CORS and no response has a CORS header.
+ * <p>
+ * The preflight of an allowed origin is answered here, before the authentication, whether the route exists or not;
+ * a request of an allowed origin gets the CORS headers in its response, whatever its status; a request of another
+ * origin is refused without them. A request without {@code Origin}, or of the origin of the application, is not a
+ * cross-origin one.
+ * <p>
+ * It takes the place of the filter of the framework ({@code micronaut.server.cors}), which answers a preflight by the
+ * routes of its path.
+ */
+@ServerFilter(ServerFilter.MATCH_ALL_PATTERN)
+@Replaces(io.micronaut.http.server.cors.CorsFilter.class)
+public class CorsFilter implements Ordered {
+
+    /** The paths that accept cross-origin requests. */
+    private static final List<String> PATHS = List.of("/api/**", "/management/**", "/v3/api-docs", "/swagger-ui/**");
+
+    private static final String VARY = "Origin, Access-Control-Request-Method, Access-Control-Request-Headers";
+    private static final String ANY = "*";
+    private static final Pattern PORTS = Pattern.compile("(.*):\\[(\\*|\\d+(,\\d+)*)]");
+
+    /** The attribute of a request whose response is written by this filter. */
+    private static final String ANSWERED = CorsFilter.class.getName() + ".answered";
+
+    private final AntPathMatcher pathMatcher = new AntPathMatcher();
+    private final HttpHostResolver hostResolver;
+    private final List<String> allowedOrigins;
+    private final List<Pattern> allowedOriginPatterns;
+    private final List<String> allowedMethods;
+    private final List<String> allowedHeaders;
+    private final String exposedHeaders;
+    private final boolean allowCredentials;
+    private final long maxAge;
+
+    public CorsFilter(JHipsterProperties jHipsterProperties, HttpHostResolver hostResolver) {
+        JHipsterProperties.Cors cors = jHipsterProperties.getCors();
+        this.hostResolver = hostResolver;
+        this.allowedOrigins = values(cors.getAllowedOrigins()).stream().map(CorsFilter::normalized).toList();
+        this.allowedOriginPatterns = values(cors.getAllowedOriginPatterns()).stream().map(CorsFilter::originPattern).toList();
+        this.allowedMethods = values(cors.getAllowedMethods())
+            .stream()
+            .map(method -> method.toUpperCase(Locale.ROOT))
+            .toList();
+        this.allowedHeaders = values(cors.getAllowedHeaders())
+            .stream()
+            .map(header -> header.toLowerCase(Locale.ROOT))
+            .toList();
+        this.exposedHeaders = String.join(", ", values(cors.getExposedHeaders()));
+        this.allowCredentials = cors.isAllowCredentials();
+        this.maxAge = cors.getMaxAge();
+    }
+
+    @Override
+    public int getOrder() {
+        // After the firewall of the requests, before the authentication
+        return ServerFilterPhase.SECURITY.before() + 1;
+    }
+
+    /**
+     * Whether the application accepts cross-origin requests.
+     */
+    public boolean isEnabled() {
+        return !allowedOrigins.isEmpty() || !allowedOriginPatterns.isEmpty();
+    }
+
+    @RequestFilter
+    @Nullable
+    public HttpResponse<?> filterRequest(HttpRequest<?> request) {
+        String origin = request.getHeaders().get(HttpHeaders.ORIGIN);
+        if (!isEnabled() || origin == null || isSameOrigin(request, origin)) {
+            return null;
+        }
+        boolean preflight =
+            request.getMethod() == HttpMethod.OPTIONS && request.getHeaders().contains(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD);
+        if (!isCorsPath(request)) {
+            // No CORS on this path: the preflight has no CORS header, so the browser does not send the request
+            return preflight ? answered(request, HttpResponse.ok()) : null;
+        }
+        if (!isAllowedOrigin(origin)) {
+            return refused(request);
+        }
+        if (!preflight) {
+            return isAllowedMethod(request.getMethodName()) ? null : refused(request);
+        }
+        String method = request.getHeaders().get(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD);
+        List<String> headers = requestedHeaders(request);
+        if (!isAllowedMethod(method) || !headers.stream().allMatch(this::isAllowedHeader)) {
+            return refused(request);
+        }
+        MutableHttpResponse<?> response = HttpResponse.ok();
+        response.header(HttpHeaders.VARY, VARY);
+        response.header(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, origin);
+        response.header(HttpHeaders.ACCESS_CONTROL_ALLOW_METHODS, method.trim());
+        if (!headers.isEmpty()) {
+            response.header(HttpHeaders.ACCESS_CONTROL_ALLOW_HEADERS, String.join(", ", headers));
+        }
+        exposeHeadersAndCredentials(response);
+        response.header(HttpHeaders.ACCESS_CONTROL_MAX_AGE, Long.toString(maxAge));
+        return answered(request, response);
+    }
+
+    @ResponseFilter
+    public void filterResponse(HttpRequest<?> request, MutableHttpResponse<?> response) {
+        if (!isEnabled() || !isCorsPath(request) || request.getAttribute(ANSWERED).isPresent()) {
+            return;
+        }
+        // The response of these paths depends on the origin of the request, also when it has none
+        response.getHeaders().set(HttpHeaders.VARY, vary(response.getHeaders().get(HttpHeaders.VARY)));
+        String origin = request.getHeaders().get(HttpHeaders.ORIGIN);
+        if (origin != null && !isSameOrigin(request, origin) && isAllowedOrigin(origin)) {
+            response.getHeaders().set(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, origin);
+            exposeHeadersAndCredentials(response);
+        }
+    }
+
+    private void exposeHeadersAndCredentials(MutableHttpResponse<?> response) {
+        if (!exposedHeaders.isEmpty()) {
+            response.getHeaders().set(HttpHeaders.ACCESS_CONTROL_EXPOSE_HEADERS, exposedHeaders);
+        }
+        if (allowCredentials) {
+            response.getHeaders().set(HttpHeaders.ACCESS_CONTROL_ALLOW_CREDENTIALS, "true");
+        }
+    }
+
+    /**
+     * The response to a request of an origin, a method or a header that is not allowed: without any CORS header.
+     */
+    private static HttpResponse<?> refused(HttpRequest<?> request) {
+        MutableHttpResponse<?> response = HttpResponse.status(HttpStatus.FORBIDDEN);
+        response.header(HttpHeaders.VARY, VARY);
+        return answered(request, response);
+    }
+
+    private static HttpResponse<?> answered(HttpRequest<?> request, HttpResponse<?> response) {
+        request.setAttribute(ANSWERED, Boolean.TRUE);
+        return response;
+    }
+
+    private static String vary(@Nullable String current) {
+        if (current == null || current.isBlank()) {
+            return VARY;
+        }
+        return current.toLowerCase(Locale.ROOT).contains("origin") ? current : current + ", " + VARY;
+    }
+
+    private boolean isCorsPath(HttpRequest<?> request) {
+        String path = request.getPath();
+        return PATHS.stream().anyMatch(pattern -> pathMatcher.matches(pattern, path));
+    }
+
+    private boolean isSameOrigin(HttpRequest<?> request, String origin) {
+        return normalized(origin).equals(normalized(hostResolver.resolve(request)));
+    }
+
+    private boolean isAllowedOrigin(String origin) {
+        String value = normalized(origin);
+        return (
+            allowedOrigins.contains(ANY) ||
+            allowedOrigins.contains(value) ||
+            allowedOriginPatterns.stream().anyMatch(pattern -> pattern.matcher(value).matches())
+        );
+    }
+
+    private boolean isAllowedMethod(@Nullable String method) {
+        return method != null && (allowedMethods.contains(ANY) || allowedMethods.contains(method.trim().toUpperCase(Locale.ROOT)));
+    }
+
+    private boolean isAllowedHeader(String header) {
+        return allowedHeaders.contains(ANY) || allowedHeaders.contains(header.toLowerCase(Locale.ROOT));
+    }
+
+    private static List<String> requestedHeaders(HttpRequest<?> request) {
+        List<String> headers = new ArrayList<>();
+        for (String line : request.getHeaders().getAll(HttpHeaders.ACCESS_CONTROL_REQUEST_HEADERS)) {
+            for (String header : line.split(",")) {
+                if (!header.isBlank()) {
+                    headers.add(header.trim());
+                }
+            }
+        }
+        return headers;
+    }
+
+    private static List<String> values(@Nullable List<String> values) {
+        return values == null
+            ? List.of()
+            : values
+                  .stream()
+                  .map(String::trim)
+                  .filter(value -> !value.isEmpty())
+                  .toList();
+    }
+
+    /**
+     * An origin in lower case, without the slash it may end with and without the default port of its scheme.
+     */
+    private static String normalized(String origin) {
+        String value = origin.trim().toLowerCase(Locale.ROOT);
+        if (value.endsWith("/")) {
+            value = value.substring(0, value.length() - 1);
+        }
+        if (value.startsWith("http://") && value.endsWith(":80")) {
+            return value.substring(0, value.length() - 3);
+        }
+        if (value.startsWith("https://") && value.endsWith(":443")) {
+            return value.substring(0, value.length() - 4);
+        }
+        return value;
+    }
+
+    /**
+     * The pattern of an origin: {@code *} stands for any text, and a list of ports ({@code :[8080,8081]}) or any port
+     * ({@code :[*]}) may end it.
+     */
+    private static Pattern originPattern(String value) {
+        String origin = normalized(value);
+        String ports = null;
+        Matcher matcher = PORTS.matcher(origin);
+        if (matcher.matches()) {
+            origin = matcher.group(1);
+            ports = matcher.group(2);
+        }
+        String regex = "\\Q" + origin.replace("*", "\\E.*\\Q") + "\\E";
+        if (ports != null) {
+            regex += ANY.equals(ports) ? "(:\\d+)?" : ":(" + ports.replace(',', '|') + ")";
+        }
+        return Pattern.compile(regex);
+    }
+}

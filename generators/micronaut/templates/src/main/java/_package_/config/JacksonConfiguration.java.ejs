@@ -1,4 +1,4 @@
-package <%=packageName%>.config;
+package <%= packageName %>.config;
 
 import io.micronaut.context.annotation.Factory;
 import jakarta.inject.Singleton;
@@ -15,7 +15,8 @@ public class JacksonConfiguration {
      */
     @Singleton
     Hibernate7Module hibernate7Module() {
-        return new Hibernate7Module();
+        // A relationship not loaded is written with the id of its record, as generator-jhipster does.
+        return new Hibernate7Module().configure(Hibernate7Module.Feature.SERIALIZE_IDENTIFIER_FOR_LAZY_NOT_LOADED_OBJECTS, true);
     }
 <%_ } _%>
 

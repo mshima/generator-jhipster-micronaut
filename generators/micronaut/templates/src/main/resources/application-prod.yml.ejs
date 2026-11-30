@@ -125,7 +125,8 @@ thymeleaf:
 # ===================================================================
 micronaut:
   server:
-    port: 8080
+    port: <%- serverPort %>
+<%_ if (!(authenticationTypeOauth2 && applicationTypeMicroservice)) { _%>
   security:
     token:
       jwt:
@@ -139,6 +140,7 @@ micronaut:
               secret: ${jhipster.security.authentication.jwt.base64-secret:<%= jwtSecretKey %>}
               base64: true
               jws-algorithm: HS512
+<%_ } _%>
 
 # ===================================================================
 # JHipster specific properties

@@ -16,7 +16,7 @@
  See the License for the specific language governing permissions and
  limitations under the License.
 -%>
-package <%= packageName %>.web.rest;
+package <%= entityAbsolutePackage %>.web.rest;
 
 <%_ const usesDto = dto === 'mapstruct';
     const httpEntityClass = usesDto ? dtoClass : persistClass;
@@ -38,8 +38,12 @@ package <%= packageName %>.web.rest;
     const numericId = idType === 'Long' || idType === 'Integer';
 
     // The relationships an entity cannot be saved without, set by createEntity.
-    const requiredRelationships = relationships.filter(relationship => relationship.relationshipValidate === true || relationship.useJPADerivedIdentifier === true);
-    const hasUuid = idType === 'UUID' || testFields.some(field => field.fieldType === 'UUID') || (jpaMetamodelFiltering && requiredRelationships.some(relationship => relationship.otherEntity.primaryKey?.type === 'UUID'));
+    const requiredRelationships = relationships.filter(relationship => (relationship.relationshipValidate === true && relationship.relationshipRequired && relationship.ownerSide) || relationship.id);
+    // The required relationships a record is refused without, but the one its id comes from (@MapsId).
+    const validatedRelationships = requiredRelationships.filter(relationship => !relationship.id);
+    // An id given by the caller, not generated: the tests give one to each record.
+    const givenId = !primaryKey.autoGenerate;
+    const hasUuid = idType === 'UUID' || (givenId && idType === 'String') || testFields.some(field => field.fieldType === 'UUID') || (jpaMetamodelFiltering && requiredRelationships.some(relationship => relationship.otherEntity.primaryKey?.type === 'UUID'));
 
     // The filters of the fields, by the operations their filter class has.
     const rangeTypes = ['BigDecimal', 'Double', 'Duration', 'Float', 'Integer', 'Long', 'LocalDate', 'LocalTime', 'Instant', 'ZonedDateTime'];
@@ -75,21 +79,21 @@ _%>
 <%_ if (cacheProvider === 'redis') { _%>
 import <%= packageName %>.RedisTestContainerExtension;
 <%_ } _%>
-import <%= packageName %>.domain.<%= persistClass %>;
+import <%= entityAbsolutePackage %>.domain.<%= persistClass %>;
 <%_ const importedEntities = [];
     for (const relationship of requiredRelationships) {
       if (importedEntities.includes(relationship.otherEntity.persistClass)) continue;
       importedEntities.push(relationship.otherEntity.persistClass);
 _%>
-import <%= packageName %>.domain.<%= relationship.otherEntity.persistClass %>;
+import <%= relationship.otherEntity.entityAbsolutePackage %>.domain.<%= relationship.otherEntity.persistClass %>;
 <%_ } _%>
 <%_ for (const field of testFields.filter(field => field.fieldIsEnum)) { _%>
 import <%= packageName %>.domain.enumeration.<%= field.fieldType %>;
 <%_ } _%>
-import <%= packageName %>.repository.<%= entityClass %>Repository;
+import <%= entityAbsolutePackage %>.repository.<%= entityClass %>Repository;
 <%_ if (usesDto) { _%>
-import <%= packageName %>.service.dto.<%= dtoClass %>;
-import <%= packageName %>.service.mapper.<%= entityClass %>Mapper;
+import <%= entityAbsolutePackage %>.service.dto.<%= dtoClass %>;
+import <%= entityAbsolutePackage %>.service.mapper.<%= entityClass %>Mapper;
 <%_ } _%>
 import <%= packageName %>.test.util.TestUtil;
 <%_ if (!readOnly || jpaMetamodelFiltering) { _%>
@@ -329,8 +333,8 @@ _%>
     private static final Boolean <%= updatedValueName %> = true;
   <%_ } else if (isBlob(field)) { _%>
 
-    private static final byte[] <%= defaultValueName %> = TestUtil.createByteArray(1, "0");
-    private static final byte[] <%= updatedValueName %> = TestUtil.createByteArray(1, "1");
+    private static final byte[] <%= defaultValueName %> = TestUtil.createByteArray(<%= field.fieldValidateRulesMinbytes ?? 1 %>, "0");
+    private static final byte[] <%= updatedValueName %> = TestUtil.createByteArray(<%= field.fieldValidateRulesMaxbytes ?? field.fieldValidateRulesMinbytes ?? 1 %>, "1");
     private static final String <%= defaultValueName %>_CONTENT_TYPE = "image/jpg";
     private static final String <%= updatedValueName %>_CONTENT_TYPE = "image/png";
   <%_ } else if (isEnum) { _%>
@@ -388,6 +392,9 @@ _%>
      */
     public static <%= persistClass %> createEntity(TransactionOperations<Session> transactionManager, EntityManager em) {
         <%= persistClass %> <%= persistInstance %> = new <%= persistClass %>();
+<%_ if (givenId) { _%>
+        <%= persistInstance %>.set<%= primaryKey.nameCapitalized %>(<%- idType === 'UUID' ? 'UUID.randomUUID()' : 'UUID.randomUUID().toString()' %>);
+<%_ } _%>
 <%_ for (const field of testFields) { _%>
         <%= persistInstance %>.set<%= field.fieldInJavaBeanMethod %>(<%= constantOf(field, 'DEFAULT') %>);
   <%_ if (isBlob(field)) { _%>
@@ -441,7 +448,8 @@ _%>
     public static void deleteAll(TransactionOperations<Session> transactionManager, EntityManager em) {
         TestUtil.removeAll(transactionManager, em, <%= persistClass %>.class);
 <%_ const alreadyDeletedEntities = [];
-    for (const relationship of requiredRelationships) {
+    // The required entities of the required entities after them: the ones last created first.
+    for (const relationship of [...requiredRelationships].reverse()) {
       if (alreadyDeletedEntities.includes(relationship.otherEntityName)) continue;
       alreadyDeletedEntities.push(relationship.otherEntityName);
 _%>
@@ -462,7 +470,7 @@ _%>
         HttpResponse<<%= httpEntityClass %>> response = exchange(client, HttpRequest.POST(ENTITY_API_URL, <%= httpEntityInstance %>), <%= httpEntityClass %>.class);
 
         assertThat(response.status().getCode()).isEqualTo(HttpStatus.CREATED.getCode());
-        String id = String.valueOf(response.body().getId());
+        String id = String.valueOf(response.body().get<%= primaryKey.nameCapitalized %>());
         assertThat(response.header(HttpHeaders.LOCATION)).isEqualTo(ENTITY_API_URL + "/" + id);
         assertThat(response.header("X-" + applicationName + "-alert")).isEqualTo(<%- alertOf('created', 'id') %>);
         assertThat(response.header("X-" + applicationName + "-params")).isEqualTo(id);
@@ -478,8 +486,14 @@ _%>
     public void create<%= entityClass %>WithExistingId() throws Exception {
         int databaseSizeBeforeCreate = <%= entityInstance %>Repository.findAll().size();
 
+  <%_ if (givenId) { _%>
+        // Create the <%= entityClass %> with the ID of a record
+        <%= entityInstance %>Repository.saveAndFlush(<%= persistInstance %>);
+        databaseSizeBeforeCreate++;
+  <%_ } else { _%>
         // Create the <%= entityClass %> with an existing ID
-        <%= persistInstance %>.setId(<%- missingId %>);
+        <%= persistInstance %>.set<%= primaryKey.nameCapitalized %>(<%- missingId %>);
+  <%_ } _%>
   <%_ if (usesDto) { _%>
         <%= dtoClass %> <%= dtoInstance %> = <%= entityInstance %>Mapper.toDto(<%= persistInstance %>);
   <%_ } _%>
@@ -514,6 +528,33 @@ _%>
         assertThat(<%= entityInstance %>Repository.findAll()).hasSize(databaseSizeBeforeTest);
     }
   <%_ } _%>
+  <%_ for (const relationship of validatedRelationships) { _%>
+
+    @Test
+    public void check<%= relationship.propertyNameCapitalized %>IsRequired() throws Exception {
+        int databaseSizeBeforeTest = <%= entityInstance %>Repository.findAll().size();
+    <%_ if (relationship.collection) { _%>
+        // a collection without any record
+        <%= persistInstance %>.get<%= relationship.propertyNameCapitalized %>().clear();
+    <%_ } else { _%>
+        // set the relationship null
+        <%= persistInstance %>.set<%= relationship.propertyNameCapitalized %>(null);
+    <%_ } _%>
+    <%_ if (usesDto) { _%>
+        <%= dtoClass %> <%= dtoInstance %> = <%= entityInstance %>Mapper.toDto(<%= persistInstance %>);
+    <%_ } _%>
+
+        // Create the <%= entityClass %>, which fails.
+        HttpResponse<?> response = exchange(client, HttpRequest.POST(ENTITY_API_URL, <%= httpEntityInstance %>));
+
+        assertThat(response.status().getCode()).isEqualTo(HttpStatus.BAD_REQUEST.getCode());
+        assertThat(problem(response).get("message")).isEqualTo(ErrorConstants.ERR_VALIDATION);
+        assertThat(fieldErrors(response)).extracting(error -> error.get("field")).containsExactly("<%= relationship.propertyName %>");
+        assertThat(fieldErrors(response)).extracting(error -> error.get("code")).containsExactly("<%= relationship.collection ? 'NotEmpty' : 'NotNull' %>");
+
+        assertThat(<%= entityInstance %>Repository.findAll()).hasSize(databaseSizeBeforeTest);
+    }
+  <%_ } _%>
 <%_ } _%>
 
     @Test
@@ -522,12 +563,12 @@ _%>
         <%= entityInstance %>Repository.saveAndFlush(<%= persistInstance %>);
 
         // Get all the <%= entityInstancePlural %>
-        HttpResponse<List<<%= httpEntityClass %>>> response = exchange(client, HttpRequest.GET(ENTITY_API_URL + "?sort=id,desc"), Argument.listOf(<%= httpEntityClass %>.class));
+        HttpResponse<List<<%= httpEntityClass %>>> response = exchange(client, HttpRequest.GET(ENTITY_API_URL + "?sort=<%= primaryKey.name %>,desc"), Argument.listOf(<%= httpEntityClass %>.class));
 
         assertThat(response.status().getCode()).isEqualTo(HttpStatus.OK.getCode());
         assertThat(response.body()).hasSize(1);
         <%= httpEntityClass %> test<%= entityClass %> = response.body().get(0);
-        assertThat(test<%= entityClass %>.getId()).isEqualTo(<%= persistInstance %>.getId());
+        assertThat(test<%= entityClass %>.get<%= primaryKey.nameCapitalized %>()).isEqualTo(<%= persistInstance %>.get<%= primaryKey.nameCapitalized %>());
 <%- assertFields(`test${entityClass}`, () => 'DEFAULT') %>
     }
 <%_ if (paginated) { _%>
@@ -538,13 +579,13 @@ _%>
         <%= entityInstance %>Repository.saveAndFlush(<%= persistInstance %>);
         String url = "http://localhost:" + server.getPort() + ENTITY_API_URL;
 
-        HttpResponse<List<<%= httpEntityClass %>>> response = exchange(client, HttpRequest.GET(ENTITY_API_URL + "?sort=id,desc&page=0&size=1"), Argument.listOf(<%= httpEntityClass %>.class));
+        HttpResponse<List<<%= httpEntityClass %>>> response = exchange(client, HttpRequest.GET(ENTITY_API_URL + "?sort=<%= primaryKey.name %>,desc&page=0&size=1"), Argument.listOf(<%= httpEntityClass %>.class));
 
         assertThat(response.status().getCode()).isEqualTo(HttpStatus.OK.getCode());
         assertThat(response.body()).hasSize(1);
         assertThat(response.header("X-Total-Count")).isEqualTo("1");
         assertThat(response.header(HttpHeaders.LINK)).isEqualTo(
-            "<" + url + "?sort=id%2Cdesc&page=0&size=1>; rel=\"last\",<" + url + "?sort=id%2Cdesc&page=0&size=1>; rel=\"first\""
+            "<" + url + "?sort=<%= primaryKey.name %>%2Cdesc&page=0&size=1>; rel=\"last\",<" + url + "?sort=<%= primaryKey.name %>%2Cdesc&page=0&size=1>; rel=\"first\""
         );
 
         // A page after the last one is empty
@@ -568,12 +609,32 @@ _%>
     public void getAll<%= entityClassPlural %>IgnoresTheSort() throws Exception {
         // Initialize the database
         <%= entityInstance %>Repository.saveAndFlush(<%= persistInstance %>);
+  <%_ // a second record of the same values, when nothing of it must be unique, with an id the database gives in order
+      const secondRecord = (primaryKey.typeLong || primaryKey.typeInteger) && primaryKey.autoGenerate && !isUsingMapsId &&
+        !fields.some(field => field.fieldValidationUnique) &&
+        !requiredRelationships.some(relationship => relationship.otherEntityName === 'user' || relationship.relationshipType === 'one-to-one');
+  _%>
+  <%_ if (secondRecord) { _%>
+        <%= persistClass %> other = <%= entityInstance %>Repository.saveAndFlush(createEntity(transactionManager, em));
+  <%_ } _%>
 
-        // An entity without pagination is not sorted
-        HttpResponse<List<<%= httpEntityClass %>>> response = exchange(client, HttpRequest.GET(ENTITY_API_URL + "?sort=nothing,desc"), Argument.listOf(<%= httpEntityClass %>.class));
+        // An entity without pagination is not sorted: it comes in the order of its id
+        for (String sort : List.of("nothing,desc", "<%= primaryKey.name %>,desc")) {
+            HttpResponse<List<<%= httpEntityClass %>>> response = exchange(
+                client,
+                HttpRequest.GET(ENTITY_API_URL + "?sort=" + sort),
+                Argument.listOf(<%= httpEntityClass %>.class)
+            );
 
-        assertThat(response.status().getCode()).isEqualTo(HttpStatus.OK.getCode());
-        assertThat(response.body()).hasSize(1);
+            assertThat(response.status().getCode()).isEqualTo(HttpStatus.OK.getCode());
+  <%_ if (secondRecord) { _%>
+            assertThat(response.body())
+                .extracting(<%= httpEntityClass %>::get<%= primaryKey.nameCapitalized %>)
+                .containsExactly(<%= persistInstance %>.get<%= primaryKey.nameCapitalized %>(), other.get<%= primaryKey.nameCapitalized %>());
+  <%_ } else { _%>
+            assertThat(response.body()).hasSize(1);
+  <%_ } _%>
+        }
     }
 <%_ } _%>
 
@@ -583,11 +644,11 @@ _%>
         <%= entityInstance %>Repository.saveAndFlush(<%= persistInstance %>);
 
         // Get the <%= entityInstance %>
-        HttpResponse<<%= httpEntityClass %>> response = exchange(client, HttpRequest.GET(ENTITY_API_URL + "/" + <%= persistInstance %>.getId()), <%= httpEntityClass %>.class);
+        HttpResponse<<%= httpEntityClass %>> response = exchange(client, HttpRequest.GET(ENTITY_API_URL + "/" + <%= persistInstance %>.get<%= primaryKey.nameCapitalized %>()), <%= httpEntityClass %>.class);
 
         assertThat(response.status().getCode()).isEqualTo(HttpStatus.OK.getCode());
         <%= httpEntityClass %> test<%= entityClass %> = response.body();
-        assertThat(test<%= entityClass %>.getId()).isEqualTo(<%= persistInstance %>.getId());
+        assertThat(test<%= entityClass %>.get<%= primaryKey.nameCapitalized %>()).isEqualTo(<%= persistInstance %>.get<%= primaryKey.nameCapitalized %>());
 <%- assertFields(`test${entityClass}`, () => 'DEFAULT') %>
     }
 
@@ -605,19 +666,19 @@ _%>
     public void get<%= entityClassPlural %>ByIdFiltering() throws Exception {
         // Initialize the database
         <%= entityInstance %>Repository.saveAndFlush(<%= persistInstance %>);
-        <%= idType %> id = <%= persistInstance %>.getId();
+        <%= idType %> id = <%= persistInstance %>.get<%= primaryKey.nameCapitalized %>();
 
-        default<%= entityClass %>ShouldBeFound("id.equals", id);
-        default<%= entityClass %>ShouldNotBeFound("id.notEquals", id);
-        default<%= entityClass %>ShouldBeFound("id.in", id);
-        default<%= entityClass %>ShouldNotBeFound("id.in", <%- missingId %>);
+        default<%= entityClass %>ShouldBeFound("<%= primaryKey.name %>.equals", id);
+        default<%= entityClass %>ShouldNotBeFound("<%= primaryKey.name %>.notEquals", id);
+        default<%= entityClass %>ShouldBeFound("<%= primaryKey.name %>.in", id);
+        default<%= entityClass %>ShouldNotBeFound("<%= primaryKey.name %>.in", <%- missingId %>);
   <%_ if (numericId) { _%>
 
-        default<%= entityClass %>ShouldBeFound("id.greaterThanOrEqual", id);
-        default<%= entityClass %>ShouldNotBeFound("id.greaterThan", id);
+        default<%= entityClass %>ShouldBeFound("<%= primaryKey.name %>.greaterThanOrEqual", id);
+        default<%= entityClass %>ShouldNotBeFound("<%= primaryKey.name %>.greaterThan", id);
 
-        default<%= entityClass %>ShouldBeFound("id.lessThanOrEqual", id);
-        default<%= entityClass %>ShouldNotBeFound("id.lessThan", id);
+        default<%= entityClass %>ShouldBeFound("<%= primaryKey.name %>.lessThanOrEqual", id);
+        default<%= entityClass %>ShouldNotBeFound("<%= primaryKey.name %>.lessThan", id);
   <%_ } _%>
     }
   <%_ for (const field of filteredFields) {
@@ -668,7 +729,7 @@ _%>
         // Initialize the database
         <%= entityInstance %>Repository.saveAndFlush(<%= persistInstance %>);
 
-        default<%= entityClass %>ShouldBeFound("<%= relationship.propertyJavaFilterName %>.equals", <%= persistInstance %>.get<%= relationship.relationshipNameCapitalized %>().getId());
+        default<%= entityClass %>ShouldBeFound("<%= relationship.propertyJavaFilterName %>.equals", <%= persistInstance %>.get<%= relationship.relationshipNameCapitalized %>().get<%= relationship.otherEntity.primaryKey.nameCapitalized %>());
         default<%= entityClass %>ShouldNotBeFound("<%= relationship.propertyJavaFilterName %>.equals", <%- missingIdOf(relationship.otherEntity.primaryKey.type) %>);
     }
   <%_ } _%>
@@ -685,64 +746,47 @@ _%>
 
     @Test
     public void getAll<%= entityClassPlural %>ByAValueOfAnotherType() throws Exception {
-        for (String path : List.of(ENTITY_API_URL, ENTITY_API_URL + "/count")) {
-            HttpResponse<?> response = exchange(client, HttpRequest.GET(path + "?<%= mismatchedField.fieldName %>.equals=nothing"));
+        HttpResponse<?> response = exchange(client, HttpRequest.GET(ENTITY_API_URL + "?<%= mismatchedField.fieldName %>.equals=nothing"));
 
-            assertThat(response.status().getCode()).isEqualTo(HttpStatus.BAD_REQUEST.getCode());
-            assertThat(problem(response).get("message")).isEqualTo(ErrorConstants.ERR_VALIDATION);
-            assertThat(fieldErrors(response)).extracting(error -> error.get("objectName")).containsExactly("<%= entityInstance %>Criteria");
-            assertThat(fieldErrors(response)).extracting(error -> error.get("field")).containsExactly("<%= mismatchedField.fieldName %>.equals");
-            assertThat(fieldErrors(response)).extracting(error -> error.get("message")).containsExactly("typeMismatch");
-        }
+        assertThat(response.status().getCode()).isEqualTo(HttpStatus.BAD_REQUEST.getCode());
+        assertThat(problem(response).get("message")).isEqualTo(ErrorConstants.ERR_VALIDATION);
+        assertThat(problem(response).get("detail")).isEqualTo(ErrorConstants.VALIDATION_DETAIL);
+        assertThat(fieldErrors(response)).extracting(error -> error.get("objectName")).containsExactly("<%= entityInstance %>Criteria");
+        assertThat(fieldErrors(response)).extracting(error -> error.get("field")).containsExactly("<%= mismatchedField.fieldName %>.equals");
+        assertThat(fieldErrors(response)).extracting(error -> error.get("message")).containsExactly("typeMismatch");
     }
   <%_ } _%>
 
     /**
-     * Executes the search with a filter, and checks that the default entity is returned and counted.
+     * Executes the search with a filter, and checks that the default entity is returned.
      */
     private void default<%= entityClass %>ShouldBeFound(String filter, Object value) {
         HttpResponse<List<<%= httpEntityClass %>>> response = exchange(
             client,
-            HttpRequest.GET(UriBuilder.of(ENTITY_API_URL).queryParam("sort", "id,desc").queryParam(filter, value).build()),
+            HttpRequest.GET(UriBuilder.of(ENTITY_API_URL).queryParam("sort", "<%= primaryKey.name %>,desc").queryParam(filter, value).build()),
             Argument.listOf(<%= httpEntityClass %>.class)
         );
 
         assertThat(response.status().getCode()).isEqualTo(HttpStatus.OK.getCode());
-        assertThat(response.body()).extracting(<%= httpEntityClass %>::getId).containsExactly(<%= persistInstance %>.getId());
-        assertThat(count<%= entityClassPlural %>(filter, value)).isEqualTo(1L);
+        assertThat(response.body()).extracting(<%= httpEntityClass %>::get<%= primaryKey.nameCapitalized %>).containsExactly(<%= persistInstance %>.get<%= primaryKey.nameCapitalized %>());
     }
 
     /**
-     * Executes the search with a filter, and checks that the default entity is not returned nor counted.
+     * Executes the search with a filter, and checks that the default entity is not returned.
      */
     private void default<%= entityClass %>ShouldNotBeFound(String filter, Object value) {
         HttpResponse<List<<%= httpEntityClass %>>> response = exchange(
             client,
-            HttpRequest.GET(UriBuilder.of(ENTITY_API_URL).queryParam("sort", "id,desc").queryParam(filter, value).build()),
+            HttpRequest.GET(UriBuilder.of(ENTITY_API_URL).queryParam("sort", "<%= primaryKey.name %>,desc").queryParam(filter, value).build()),
             Argument.listOf(<%= httpEntityClass %>.class)
         );
 
         assertThat(response.status().getCode()).isEqualTo(HttpStatus.OK.getCode());
         assertThat(response.body()).isEmpty();
-        assertThat(count<%= entityClassPlural %>(filter, value)).isEqualTo(0L);
-    }
-
-    private Long count<%= entityClassPlural %>(String filter, Object value) {
-        HttpResponse<Long> response = exchange(
-            client,
-            HttpRequest.GET(
-                UriBuilder.of(ENTITY_API_URL + "/count")
-                    .queryParam(filter, value)
-                    .build()
-            ),
-            Long.class
-        );
-
-        assertThat(response.status().getCode()).isEqualTo(HttpStatus.OK.getCode());
-        return response.body();
     }
 <%_ } _%>
 <%_ if (!readOnly) { _%>
+  <%_ if (updatableEntity) { _%>
 
     @Test
     public void putExisting<%= entityClass %>() throws Exception {
@@ -751,20 +795,20 @@ _%>
         int databaseSizeBeforeUpdate = <%= entityInstance %>Repository.findAll().size();
 
         // Update the <%= entityInstance %>
-  <%_ for (const field of testFields) { _%>
+    <%_ for (const field of testFields) { _%>
         <%= persistInstance %>.set<%= field.fieldInJavaBeanMethod %>(<%= constantOf(field, 'UPDATED') %>);
-    <%_ if (isBlob(field)) { _%>
+      <%_ if (isBlob(field)) { _%>
         <%= persistInstance %>.set<%= field.fieldInJavaBeanMethod %>ContentType(<%= constantOf(field, 'UPDATED') %>_CONTENT_TYPE);
+      <%_ } _%>
     <%_ } _%>
-  <%_ } _%>
-  <%_ if (usesDto) { _%>
+    <%_ if (usesDto) { _%>
         <%= dtoClass %> <%= dtoInstance %> = <%= entityInstance %>Mapper.toDto(<%= persistInstance %>);
-  <%_ } _%>
+    <%_ } _%>
 
-        HttpResponse<<%= httpEntityClass %>> response = exchange(client, HttpRequest.PUT(ENTITY_API_URL + "/" + <%= persistInstance %>.getId(), <%= httpEntityInstance %>), <%= httpEntityClass %>.class);
+        HttpResponse<<%= httpEntityClass %>> response = exchange(client, HttpRequest.PUT(ENTITY_API_URL + "/" + <%= persistInstance %>.get<%= primaryKey.nameCapitalized %>(), <%= httpEntityInstance %>), <%= httpEntityClass %>.class);
 
         assertThat(response.status().getCode()).isEqualTo(HttpStatus.OK.getCode());
-        String id = String.valueOf(<%= persistInstance %>.getId());
+        String id = String.valueOf(<%= persistInstance %>.get<%= primaryKey.nameCapitalized %>());
         assertThat(response.header("X-" + applicationName + "-alert")).isEqualTo(<%- alertOf('updated', 'id') %>);
         assertThat(response.header("X-" + applicationName + "-params")).isEqualTo(id);
 
@@ -778,13 +822,13 @@ _%>
     @Test
     public void putNonExisting<%= entityClass %>() throws Exception {
         int databaseSizeBeforeUpdate = <%= entityInstance %>Repository.findAll().size();
-        <%= persistInstance %>.setId(<%- missingId %>);
-  <%_ if (usesDto) { _%>
+        <%= persistInstance %>.set<%= primaryKey.nameCapitalized %>(<%- missingId %>);
+    <%_ if (usesDto) { _%>
         <%= dtoClass %> <%= dtoInstance %> = <%= entityInstance %>Mapper.toDto(<%= persistInstance %>);
-  <%_ } _%>
+    <%_ } _%>
 
         // An entity that does not exist cannot be updated
-        HttpResponse<?> response = exchange(client, HttpRequest.PUT(ENTITY_API_URL + "/" + <%= persistInstance %>.getId(), <%= httpEntityInstance %>));
+        HttpResponse<?> response = exchange(client, HttpRequest.PUT(ENTITY_API_URL + "/" + <%= persistInstance %>.get<%= primaryKey.nameCapitalized %>(), <%= httpEntityInstance %>));
 
         assertBadRequestAlert(response, "idnotfound");
 
@@ -796,9 +840,9 @@ _%>
     public void putWithIdMismatch<%= entityClass %>() throws Exception {
         // Initialize the database
         <%= entityInstance %>Repository.saveAndFlush(<%= persistInstance %>);
-  <%_ if (usesDto) { _%>
+    <%_ if (usesDto) { _%>
         <%= dtoClass %> <%= dtoInstance %> = <%= entityInstance %>Mapper.toDto(<%= persistInstance %>);
-  <%_ } _%>
+    <%_ } _%>
 
         // The id of the URL is not the one of the entity
         HttpResponse<?> response = exchange(client, HttpRequest.PUT(ENTITY_API_URL + "/" + <%- missingId %>, <%= httpEntityInstance %>));
@@ -808,23 +852,30 @@ _%>
 
     @Test
     public void putWithoutId<%= entityClass %>() throws Exception {
-  <%_ if (usesDto) { _%>
+        <%= persistInstance %>.set<%= primaryKey.nameCapitalized %>(null);
+    <%_ if (usesDto) { _%>
         <%= dtoClass %> <%= dtoInstance %> = <%= entityInstance %>Mapper.toDto(<%= persistInstance %>);
 
-  <%_ } _%>
+    <%_ } _%>
         // The entity has no id
         HttpResponse<?> response = exchange(client, HttpRequest.PUT(ENTITY_API_URL + "/" + <%- missingId %>, <%= httpEntityInstance %>));
 
+    <%_ if (givenId && primaryKey.fields.some(field => field.fieldValidationRequired)) { _%>
+        // An id given by the caller is a required field
+        assertThat(response.status().getCode()).isEqualTo(HttpStatus.BAD_REQUEST.getCode());
+        assertThat(fieldErrors(response)).extracting(error -> error.get("field")).containsExactly("<%= primaryKey.name %>");
+    <%_ } else { _%>
         assertBadRequestAlert(response, "idnull");
+    <%_ } _%>
     }
 
     @Test
     public void putWithMissingIdPathParam<%= entityClass %>() throws Exception {
         // Initialize the database
         <%= entityInstance %>Repository.saveAndFlush(<%= persistInstance %>);
-  <%_ if (usesDto) { _%>
+    <%_ if (usesDto) { _%>
         <%= dtoClass %> <%= dtoInstance %> = <%= entityInstance %>Mapper.toDto(<%= persistInstance %>);
-  <%_ } _%>
+    <%_ } _%>
 
         // An entity is updated at the URL of its id only
         HttpResponse<?> response = exchange(client, HttpRequest.PUT(ENTITY_API_URL, <%= httpEntityInstance %>));
@@ -833,7 +884,7 @@ _%>
         assertThat(problem(response).get("message")).isEqualTo("error.http.405");
         assertThat(String.join(",", response.getHeaders().getAll(HttpHeaders.ALLOW)).split(", ?")).containsExactlyInAnyOrder("GET", "POST");
     }
-  <%_ if (testFields.length > 0) { _%>
+    <%_ if (testFields.length > 0) { _%>
 
     @Test
     public void partialUpdate<%= entityClass %>WithPatch() throws Exception {
@@ -843,17 +894,17 @@ _%>
 
         // Update some fields of the <%= entityInstance %>: the other ones keep their value
         Map<String, Object> patch = new HashMap<>();
-        patch.put("id", <%= persistInstance %>.getId());
+        patch.put("<%= primaryKey.name %>", <%= persistInstance %>.get<%= primaryKey.nameCapitalized %>());
 <%- patchEntries(patchedFields) %>
 
         HttpResponse<<%= httpEntityClass %>> response = exchange(
             client,
-            HttpRequest.PATCH(ENTITY_API_URL + "/" + <%= persistInstance %>.getId(), patch).contentType("application/merge-patch+json"),
+            HttpRequest.PATCH(ENTITY_API_URL + "/" + <%= persistInstance %>.get<%= primaryKey.nameCapitalized %>(), patch).contentType("application/merge-patch+json"),
             <%= httpEntityClass %>.class
         );
 
         assertThat(response.status().getCode()).isEqualTo(HttpStatus.OK.getCode());
-        String id = String.valueOf(<%= persistInstance %>.getId());
+        String id = String.valueOf(<%= persistInstance %>.get<%= primaryKey.nameCapitalized %>());
         assertThat(response.header("X-" + applicationName + "-alert")).isEqualTo(<%- alertOf('updated', 'id') %>);
         assertThat(response.header("X-" + applicationName + "-params")).isEqualTo(id);
 
@@ -872,12 +923,12 @@ _%>
 
         // Update every field of the <%= entityInstance %>
         Map<String, Object> patch = new HashMap<>();
-        patch.put("id", <%= persistInstance %>.getId());
+        patch.put("<%= primaryKey.name %>", <%= persistInstance %>.get<%= primaryKey.nameCapitalized %>());
 <%- patchEntries(testFields) %>
 
         HttpResponse<<%= httpEntityClass %>> response = exchange(
             client,
-            HttpRequest.PATCH(ENTITY_API_URL + "/" + <%= persistInstance %>.getId(), patch).contentType("application/merge-patch+json"),
+            HttpRequest.PATCH(ENTITY_API_URL + "/" + <%= persistInstance %>.get<%= primaryKey.nameCapitalized %>(), patch).contentType("application/merge-patch+json"),
             <%= httpEntityClass %>.class
         );
 
@@ -889,7 +940,7 @@ _%>
         <%= persistClass %> test<%= entityClass %> = <%= entityInstance %>List.get(<%= entityInstance %>List.size() - 1);
 <%- assertFields(`test${entityClass}`, () => 'UPDATED') %>
     }
-  <%_ } _%>
+    <%_ } _%>
 
     @Test
     public void patchNonExisting<%= entityClass %>() throws Exception {
@@ -899,7 +950,7 @@ _%>
         // An entity that does not exist cannot be updated
         HttpResponse<?> response = exchange(
             client,
-            HttpRequest.PATCH(ENTITY_API_URL + "/" + id, Map.of("id", id)).contentType("application/merge-patch+json")
+            HttpRequest.PATCH(ENTITY_API_URL + "/" + id, Map.of("<%= primaryKey.name %>", id)).contentType("application/merge-patch+json")
         );
 
         assertBadRequestAlert(response, "idnotfound");
@@ -916,7 +967,7 @@ _%>
         // The id of the URL is not the one of the patch
         HttpResponse<?> response = exchange(
             client,
-            HttpRequest.PATCH(ENTITY_API_URL + "/" + <%- missingId %>, Map.of("id", <%= persistInstance %>.getId())).contentType("application/merge-patch+json")
+            HttpRequest.PATCH(ENTITY_API_URL + "/" + <%- missingId %>, Map.of("<%= primaryKey.name %>", <%= persistInstance %>.get<%= primaryKey.nameCapitalized %>())).contentType("application/merge-patch+json")
         );
 
         assertBadRequestAlert(response, "idinvalid");
@@ -930,11 +981,37 @@ _%>
         // The patch has no id
         HttpResponse<?> response = exchange(
             client,
-            HttpRequest.PATCH(ENTITY_API_URL + "/" + <%= persistInstance %>.getId(), Map.of()).contentType("application/merge-patch+json")
+            HttpRequest.PATCH(ENTITY_API_URL + "/" + <%= persistInstance %>.get<%= primaryKey.nameCapitalized %>(), Map.of()).contentType("application/merge-patch+json")
         );
 
         assertBadRequestAlert(response, "idnull");
     }
+  <%_ } else { _%>
+
+    @Test
+    public void putAndPatchAreNotAllowed<%= entityClass %>() throws Exception {
+        // Initialize the database
+        <%= entityInstance %>Repository.saveAndFlush(<%= persistInstance %>);
+    <%_ if (usesDto) { _%>
+        <%= dtoClass %> <%= dtoInstance %> = <%= entityInstance %>Mapper.toDto(<%= persistInstance %>);
+    <%_ } _%>
+
+        // An entity with nothing to update but its id is not updated
+        for (HttpRequest<?> request : List.of(
+            HttpRequest.PUT(ENTITY_API_URL + "/" + <%= persistInstance %>.get<%= primaryKey.nameCapitalized %>(), <%= httpEntityInstance %>),
+            HttpRequest.PATCH(ENTITY_API_URL + "/" + <%= persistInstance %>.get<%= primaryKey.nameCapitalized %>(), <%= httpEntityInstance %>).contentType("application/merge-patch+json")
+        )) {
+            HttpResponse<?> response = exchange(client, request);
+
+            assertThat(response.status().getCode()).isEqualTo(HttpStatus.METHOD_NOT_ALLOWED.getCode());
+            assertThat(problem(response).get("message")).isEqualTo("error.http.405");
+            assertThat(String.join(",", response.getHeaders().getAll(HttpHeaders.ALLOW)).split(", ?")).containsExactlyInAnyOrder(
+                "DELETE",
+                "GET"
+            );
+        }
+    }
+  <%_ } _%>
 
     @Test
     public void delete<%= entityClass %>() throws Exception {
@@ -943,10 +1020,10 @@ _%>
         int databaseSizeBeforeDelete = <%= entityInstance %>Repository.findAll().size();
 
         // Delete the <%= entityInstance %>
-        HttpResponse<?> response = exchange(client, HttpRequest.DELETE(ENTITY_API_URL + "/" + <%= persistInstance %>.getId()));
+        HttpResponse<?> response = exchange(client, HttpRequest.DELETE(ENTITY_API_URL + "/" + <%= persistInstance %>.get<%= primaryKey.nameCapitalized %>()));
 
         assertThat(response.status().getCode()).isEqualTo(HttpStatus.NO_CONTENT.getCode());
-        String id = String.valueOf(<%= persistInstance %>.getId());
+        String id = String.valueOf(<%= persistInstance %>.get<%= primaryKey.nameCapitalized %>());
         assertThat(response.header("X-" + applicationName + "-alert")).isEqualTo(<%- alertOf('deleted', 'id') %>);
         assertThat(response.header("X-" + applicationName + "-params")).isEqualTo(id);
 

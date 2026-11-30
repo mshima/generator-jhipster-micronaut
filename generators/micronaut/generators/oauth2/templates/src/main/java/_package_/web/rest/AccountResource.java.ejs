@@ -1,0 +1,77 @@
+package <%= packageName %>.web.rest;
+
+import io.micronaut.core.annotation.Nullable;
+import io.micronaut.http.HttpResponse;
+import io.micronaut.http.HttpStatus;
+import io.micronaut.http.annotation.Controller;
+import io.micronaut.http.annotation.Get;
+import io.micronaut.security.authentication.Authentication;
+import java.util.LinkedHashMap;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import <%= packageName %>.config.Constants;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * REST controller for the account of the current user, read from the claims of the identity provider: with OAuth2 the
+ * application keeps no user of its own.
+ */
+@Controller("/api")
+public class AccountResource {
+
+    private static final Logger LOG = LoggerFactory.getLogger(AccountResource.class);
+
+    /**
+     * {@code GET  /account} : get the current user.
+     *
+     * @param authentication the current user.
+     * @return the current user: its login, its authorities and the details of its claims.
+     */
+    @Get("/account")
+    public Map<String, Object> getAccount(Authentication authentication) {
+        Map<String, Object> attributes = authentication.getAttributes();
+        Map<String, Object> account = new LinkedHashMap<>();
+        account.put("login", authentication.getName());
+        account.put("authorities", authentication.getRoles());
+        account.put("activated", attributes.getOrDefault("email_verified", true));
+        claim(attributes, "given_name")
+            .or(() -> claim(attributes, "name"))
+            .ifPresent(firstName -> account.put("firstName", firstName));
+        claim(attributes, "family_name").ifPresent(lastName -> account.put("lastName", lastName));
+        claim(attributes, "email")
+            .or(() -> claim(attributes, "sub"))
+            .ifPresent(email -> account.put("email", email));
+        claim(attributes, "picture").ifPresent(imageUrl -> account.put("imageUrl", imageUrl));
+        account.put(
+            "langKey",
+            claim(attributes, "langKey")
+                .or(() -> claim(attributes, "locale").map(AccountResource::language))
+                .orElse(Constants.DEFAULT_LANGUAGE)
+        );
+        return account;
+    }
+
+    /**
+     * {@code GET  /authenticate} : check if the user is authenticated.
+     *
+     * @param authentication the current user, {@code null} if not authenticated.
+     * @return the {@link HttpResponse} with status {@code 204 (No Content)},
+     * or with status {@code 401 (Unauthorized)} if not authenticated.
+     */
+    @Get("/authenticate")
+    public HttpResponse<Void> isAuthenticated(@Nullable Authentication authentication) {
+        LOG.debug("REST request to check if the current user is authenticated");
+        return HttpResponse.status(authentication == null ? HttpStatus.UNAUTHORIZED : HttpStatus.NO_CONTENT);
+    }
+
+    private static Optional<String> claim(Map<String, Object> attributes, String name) {
+        return Optional.ofNullable(attributes.get(name)).map(Object::toString);
+    }
+
+    /** The language of a locale, without its country ({@code pt} of {@code pt-BR} or {@code pt_BR}). */
+    private static String language(String locale) {
+        return locale.split("[-_]", 2)[0].toLowerCase(Locale.ROOT);
+    }
+}

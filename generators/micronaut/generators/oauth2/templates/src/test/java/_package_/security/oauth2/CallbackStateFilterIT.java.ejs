@@ -1,0 +1,95 @@
+package <%= packageName %>.security.oauth2;
+
+import static <%= packageName %>.test.util.TestUtil.exchange;
+import static <%= packageName %>.test.util.TestUtil.problem;
+import static org.assertj.core.api.Assertions.assertThat;
+
+import io.micronaut.context.annotation.Factory;
+import io.micronaut.context.annotation.Property;
+import io.micronaut.context.annotation.Requires;
+import io.micronaut.http.HttpRequest;
+import io.micronaut.http.HttpResponse;
+import io.micronaut.http.HttpStatus;
+import io.micronaut.http.MediaType;
+import io.micronaut.http.client.annotation.Client;
+import io.micronaut.json.JsonMapper;
+import io.micronaut.rxjava3.http.client.Rx3HttpClient;
+import io.micronaut.security.oauth2.endpoint.authorization.state.JacksonStateSerDes;
+import io.micronaut.security.oauth2.endpoint.authorization.state.StateSerDes;
+import io.micronaut.test.extensions.junit5.annotation.MicronautTest;
+import jakarta.inject.Inject;
+import jakarta.inject.Singleton;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+
+/**
+ * Integration tests of the {@link CallbackStateFilter}: a login callback whose {@code state} cannot be decoded is a bad
+ * request, answered without the text of the decoder. The tests run without the login (oauth2 off), so the decoder of
+ * Micronaut Security is made here.
+ */
+@MicronautTest
+@Property(name = "callback-state-filter-it", value = "true")
+class CallbackStateFilterIT {
+
+    @Inject
+    @Client("/")
+    Rx3HttpClient client;
+
+    private HttpResponse<?> callback(String query) {
+        return exchange(client, HttpRequest.GET("/oauth2/callback/oidc?" + query));
+    }
+
+    @Test
+    void stateThatCannotBeDecodedIsABadRequest() {
+        for (String query : new String[] { "state=x&code=y", "state=!!!!&code=y", "state=x" }) {
+            HttpResponse<?> response = callback(query);
+
+            assertThat(response.status().getCode()).isEqualTo(HttpStatus.BAD_REQUEST.getCode());
+            Map<String, Object> problem = problem(response);
+            assertThat(problem.get("status")).isEqualTo(400);
+            assertThat(problem.get("message")).isEqualTo("error.http.400");
+            assertThat(problem.get("detail")).isEqualTo("Invalid state");
+            assertThat(problem.toString()).doesNotContain("base64").doesNotContain("Input byte");
+        }
+    }
+
+    @Test
+    void postedStateThatCannotBeDecodedIsABadRequest() {
+        // The response of the identity provider posted as a form (response_mode=form_post)
+        HttpResponse<?> response = exchange(
+            client,
+            HttpRequest.POST("/oauth2/callback/oidc", Map.of("state", "x", "code", "y")).contentType(MediaType.APPLICATION_FORM_URLENCODED)
+        );
+
+        assertThat(response.status().getCode()).isEqualTo(HttpStatus.BAD_REQUEST.getCode());
+        assertThat(problem(response).get("message")).isEqualTo("error.http.400");
+        assertThat(problem(response).get("detail")).isEqualTo("Invalid state");
+    }
+
+    @Test
+    void stateThatDecodesIsLeftToTheCallback() {
+        // The JSON of a state, Base64 URL encoded: the filter lets it through, the callback validates it
+        assertThat(callback("state=eyJub25jZSI6Im4ifQ&code=y").status().getCode()).isNotEqualTo(HttpStatus.BAD_REQUEST.getCode());
+        assertThat(callback("code=y").status().getCode()).isNotEqualTo(HttpStatus.BAD_REQUEST.getCode());
+    }
+
+    @Test
+    void otherPathsAreLeftAlone() {
+        assertThat(exchange(client, HttpRequest.GET("/oauth2/callback/another?state=x")).status().getCode()).isNotEqualTo(
+            HttpStatus.BAD_REQUEST.getCode()
+        );
+    }
+
+    /**
+     * The decoder of the state of Micronaut Security, which the tests have not (oauth2 off).
+     */
+    @Factory
+    @Requires(property = "callback-state-filter-it", value = "true")
+    static class StateSerDesFactory {
+
+        @Singleton
+        StateSerDes stateSerDes(JsonMapper jsonMapper) {
+            return new JacksonStateSerDes(jsonMapper);
+        }
+    }
+}

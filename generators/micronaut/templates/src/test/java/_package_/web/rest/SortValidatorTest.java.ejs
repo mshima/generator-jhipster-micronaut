@@ -1,0 +1,65 @@
+package <%= packageName %>.web.rest;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import <%= packageName %>.web.rest.errors.BadRequestAlertException;
+import io.micronaut.data.model.Pageable;
+import io.micronaut.data.model.Sort;
+import jakarta.persistence.Id;
+import org.junit.jupiter.api.Test;
+
+/**
+ * Test class for {@link SortValidator}.
+ */
+class SortValidatorTest {
+
+    static class Sample {
+
+        @Id
+        private Long key;
+
+        private String name;
+
+        private byte[] data;
+    }
+
+    @Test
+    void addsTheIdToTheSortOfAPage() {
+        Pageable pageable = SortValidator.checkSortable(Sample.class, Pageable.from(1, 5, Sort.of(Sort.Order.desc("name"))), "sample");
+
+        assertThat(pageable.getNumber()).isEqualTo(1);
+        assertThat(pageable.getSize()).isEqualTo(5);
+        assertThat(pageable.getSort().getOrderBy()).containsExactly(Sort.Order.desc("name"), Sort.Order.asc("key"));
+    }
+
+    @Test
+    void keepsTheSortThatHasTheId() {
+        Pageable pageable = SortValidator.checkSortable(
+            Sample.class,
+            Pageable.from(0, 5, Sort.of(Sort.Order.desc("key"), Sort.Order.asc("name"))),
+            "sample"
+        );
+
+        assertThat(pageable.getSort().getOrderBy()).containsExactly(Sort.Order.desc("key"), Sort.Order.asc("name"));
+    }
+
+    @Test
+    void sortsAPageWithoutSortByTheId() {
+        Pageable pageable = SortValidator.checkSortable(Sample.class, Pageable.from(0, 5), "sample");
+
+        assertThat(pageable.getSort().getOrderBy()).containsExactly(Sort.Order.asc("key"));
+    }
+
+    @Test
+    void refusesAPropertyThatIsNotSortable() {
+        for (String property : new String[] { "data", "nothing", "name.length" }) {
+            assertThatThrownBy(() ->
+                SortValidator.checkSortable(Sample.class, Pageable.from(0, 5, Sort.of(Sort.Order.asc(property))), "sample")
+            )
+                .as(property)
+                .isInstanceOf(BadRequestAlertException.class)
+                .hasFieldOrPropertyWithValue("errorKey", "notsortable");
+        }
+    }
+}

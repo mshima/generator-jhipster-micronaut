@@ -10,9 +10,7 @@ import <%= packageName %>.repository.UserRepository;
 import <%= packageName %>.security.AuthoritiesConstants;
 import <%= packageName %>.service.dto.<%= user.adminUserDto %>;
 import <%= packageName %>.service.util.RandomUtil;
-<%_ if (authenticationType !== 'oauth2') { _%>
 import <%= packageName %>.web.rest.vm.ManagedUserVM;
-<%_ } _%>
 import io.micronaut.context.annotation.Property;
 import io.micronaut.data.model.Page;
 import io.micronaut.data.model.Pageable;
@@ -44,10 +42,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 @Property(name = "micronaut.security.enabled", value = "false")
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 public class UserServiceIT {
-<%_ if (authenticationTypeOauth2) { _%>
-
-    private static final String DEFAULT_ID = "id1";
-<%_ } _%>
 
     private static final String DEFAULT_LOGIN = "johndoe";
 
@@ -76,11 +70,7 @@ public class UserServiceIT {
     public void init() {
         user = new User();
         user.setLogin(DEFAULT_LOGIN);
-<%_ if (authenticationType !== 'oauth2') { _%>
         user.setPassword(RandomStringUtils.random(60));
-<%_ } else { _%>
-        user.setId(DEFAULT_ID);
-<%_ } _%>
         user.setActivated(true);
         user.setEmail(DEFAULT_EMAIL);
         user.setFirstName(DEFAULT_FIRSTNAME);
@@ -103,7 +93,6 @@ public class UserServiceIT {
     public void cleanUp() {
         userRepository.deleteAll();
     }
-<%_ if (authenticationType !== 'oauth2') { _%>
     @Test
     public void assertThatUserMustExistToResetPassword() {
         userRepository.saveAndFlush(user);
@@ -170,7 +159,6 @@ public class UserServiceIT {
 
         userRepository.delete(user);
     }
-<%_ } _%>
 
     @Test
     public void assertThatAnonymousUserIsNotGet() {
@@ -187,7 +175,6 @@ public class UserServiceIT {
                 .noneMatch(user -> Constants.ANONYMOUS_USER.equals(user.getLogin()))
         ).isTrue();
     }
-<%_ if (authenticationType !== 'oauth2') { _%>
     @Test
     public void testRemoveNotActivatedUsers() {
         user.setActivated(false);
@@ -359,5 +346,4 @@ public class UserServiceIT {
 
         assertFalse(user.isPresent());
     }
-<%_ } _%>
 }

@@ -217,6 +217,16 @@ export default class extends BaseApplicationGenerator {
         if (application.buildToolGradle) {
           this.editFile('package.json', contents => contents.replaceAll(' bootJar ', ' shadowJar '));
         }
+        if (application.applicationTypeMicroservice) {
+          // generator-jhipster waits for a microservice behind its gateway (gatewayServerPort), which a microservice
+          // generated alone has not: it waits for the microservice itself.
+          const timeout = application.authenticationTypeOauth2 ? 360000 : 180000;
+          this.packageJson.merge({
+            scripts: {
+              'ci:server:await': `echo "Waiting for server at port $npm_package_config_backend_port to start" && wait-on -t ${timeout} http-get://127.0.0.1:$npm_package_config_backend_port/management/health/readiness && echo "Server at port $npm_package_config_backend_port started"`,
+            },
+          });
+        }
         if (application.cacheProviderRedis) {
           this.packageJson.merge({
             scripts: {
@@ -257,8 +267,20 @@ public class`,
             replacement += ', uses = UserMapper.class';
           }
 
-          this.editFile(`src/main/java/${entity.entityAbsoluteFolder}/service/mapper/${entity.entityClass}Mapper.java`, content =>
-            content.replace('componentModel = "spring"', replacement),
+          this.editFile(
+            `src/main/java/${entity.entityAbsoluteFolder}/service/mapper/${entity.entityClass}Mapper.java`,
+            content => content.replace('componentModel = "spring"', replacement),
+            // UserMapper is in the package of the application: an entity of another package imports it.
+            content => {
+              if (!hasUserRelationship || entity.entityAbsolutePackage === application.packageName) return content;
+              if (!content.includes('\nimport org.mapstruct.*;')) {
+                throw new Error(`The imports of ${entity.entityClass}Mapper.java were not found`);
+              }
+              return content.replace(
+                '\nimport org.mapstruct.*;',
+                `\nimport ${application.packageName}.service.mapper.UserMapper;\nimport org.mapstruct.*;`,
+              );
+            },
           );
         }
       },

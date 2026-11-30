@@ -75,6 +75,7 @@ public class ExceptionTranslatorIT {
         assertProblem(response, HttpStatus.BAD_REQUEST, BASE_URL + "/method-argument");
         assertThat(problem(response).get("message")).isEqualTo(ErrorConstants.ERR_VALIDATION);
         assertThat(problem(response).get("type")).isEqualTo(ErrorConstants.CONSTRAINT_VIOLATION_TYPE.toString());
+        assertThat(problem(response).get("detail")).isEqualTo(ErrorConstants.VALIDATION_DETAIL);
         List<Map<String, String>> fieldErrors = (List<Map<String, String>>) problem(response).get("fieldErrors");
         assertThat(fieldErrors).hasSize(1);
         assertThat(fieldErrors.get(0).get("objectName")).isEqualTo("test");

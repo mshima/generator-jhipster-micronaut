@@ -103,16 +103,8 @@ logger:
 
 micronaut:
   server:
-    port: 8080
-    cors:
-      # CORS is only enabled by default with the "dev" profile, so BrowserSync can access the API
-      enabled: true
-      configurations:
-        default:
-          exposed-headers:
-            - Authorization
-            - Link
-            - X-Total-Count
+    port: <%- serverPort %>
+<%_ if (!(authenticationTypeOauth2 && applicationTypeMicroservice)) { _%>
   security:
     token:
       jwt:
@@ -125,6 +117,7 @@ micronaut:
               secret: ${jhipster.security.authentication.jwt.base64-secret:<%= jwtSecretKey %>}
               base64: true
               jws-algorithm: HS512
+<%_ } _%>
 
 # ===================================================================
 # JHipster specific properties
@@ -133,6 +126,29 @@ micronaut:
 # ===================================================================
 
 jhipster:
+<%_ if (applicationTypeMicroservice) { _%>
+  # CORS is disabled by default on microservices, as you should access them through a gateway.
+  # If you want to enable it, please uncomment the configuration below.
+  # cors:
+  #   allowed-origins: 'http://localhost:9000,https://localhost:9000'
+  #   allowed-methods: '*'
+  #   allowed-headers: '*'
+  #   exposed-headers: 'Authorization,Link,X-Total-Count'
+  #   allow-credentials: true
+  #   max-age: 1800
+<%_ } else { _%>
+  # CORS is only enabled by default with the "dev" profile
+  cors:
+    # Allow Ionic for JHipster by default
+    allowed-origins: '<%- corsAllowedOrigins.join(',') %>'
+    # Enable CORS when running in GitHub Codespaces
+    allowed-origin-patterns: '<%- corsAllowedOriginPatterns.join(',') %>'
+    allowed-methods: '*'
+    allowed-headers: '*'
+    exposed-headers: '<% if (!authenticationTypeSession) { %>Authorization,<% } %>Link,X-Total-Count,X-${jhipster.clientApp.name}-alert,X-${jhipster.clientApp.name}-error,X-${jhipster.clientApp.name}-params'
+    allow-credentials: true
+    max-age: 1800
+<%_ } _%>
 <%_ if (['ehcache', 'caffeine', 'hazelcast', 'infinispan', 'memcached'].includes(cacheProvider)) { _%>
   cache: # Cache configuration
   <%_ if (cacheProvider === 'ehcache') { _%>

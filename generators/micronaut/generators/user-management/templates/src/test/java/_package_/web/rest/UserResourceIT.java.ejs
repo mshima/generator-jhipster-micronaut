@@ -9,9 +9,7 @@ import <%= packageName %>.domain.User;
 import <%= packageName %>.repository.AuthorityRepository;
 import <%= packageName %>.repository.UserRepository;
 import <%= packageName %>.security.AuthoritiesConstants;
-<%_ if (authenticationType !== 'oauth2') { _%>
 import <%= packageName %>.service.MailService;
-<%_ } _%>
 import <%= packageName %>.service.dto.<%= user.adminUserDto %>;
 import <%= packageName %>.service.dto.<%= user.dtoClass %>;
 import <%= packageName %>.service.mapper.UserMapper;
@@ -72,11 +70,7 @@ public class UserResourceIT {
     private static final String DEFAULT_LOGIN = "johndoe";
     private static final String UPDATED_LOGIN = "jhipster";
 
-<%_ if (authenticationType !== 'oauth2') { _%>
     private static final Long DEFAULT_ID = 1L;
-<%_ } else { _%>
-    private static final String DEFAULT_ID = "id1";
-<%_ } _%>
 
     private static final String DEFAULT_PASSWORD = "passjohndoe";
     private static final String UPDATED_PASSWORD = "passjhipster";
@@ -133,11 +127,7 @@ public class UserResourceIT {
     public static User createEntity(<% if (databaseTypeSql) { %>TransactionOperations<Session> transactionManager, EntityManager em<% } %>) {
         User user = new User();
         user.setLogin(DEFAULT_LOGIN + RandomStringUtils.randomAlphabetic(5));
-<%_ if (authenticationType !== 'oauth2') { _%>
         user.setPassword(RandomStringUtils.random(60));
-<%_ } else { _%>
-        user.setId(DEFAULT_ID);
-<%_ } _%>
         user.setActivated(true);
         user.setEmail(RandomStringUtils.randomAlphabetic(5) + DEFAULT_EMAIL);
         user.setFirstName(DEFAULT_FIRSTNAME);
@@ -198,7 +188,6 @@ public class UserResourceIT {
         userRepository.flush();
         user = userRepository.saveAndFlush(reInsert);
     }
-<%_ if (authenticationType !== 'oauth2') { _%>
 
     @Test
     public void createUser() throws Exception {
@@ -320,7 +309,6 @@ public class UserResourceIT {
         List<User> userList = userRepository.findAll();
         assertThat(userList.size()).isEqualTo(databaseSizeBeforeCreate);
     }
-<%_ } _%>
 
     @Test
     public void getAllUsers() throws Exception {
@@ -365,7 +353,6 @@ public class UserResourceIT {
 
         assertThat(response.getStatus().getCode()).isEqualTo(HttpStatus.NOT_FOUND.getCode());
     }
-<%_ if (authenticationType !== 'oauth2') { _%>
 
     @Test
     public void updateUser() throws Exception {
@@ -615,7 +602,7 @@ public class UserResourceIT {
         assertThat(problem(response).get("message")).isEqualTo(ErrorConstants.ERR_VALIDATION);
         List<Map<String, String>> fieldErrors = (List<Map<String, String>>) problem(response).get("fieldErrors");
         assertThat(fieldErrors).hasSize(1);
-        assertThat(fieldErrors.get(0).get("objectName")).isEqualTo("userResource");
+        assertThat(fieldErrors.get(0).get("objectName")).isEqualTo("userManagement");
         assertThat(fieldErrors.get(0).get("field")).isEqualTo("login");
         assertThat(fieldErrors.get(0).get("code")).isEqualTo("Pattern");
     }
@@ -685,28 +672,15 @@ public class UserResourceIT {
         assertThat(response.header("X-" + applicationName + "-alert")).isEqualTo("userManagement.deleted");
         assertThat(response.header("X-" + applicationName + "-params")).isEqualTo("unknown");
     }
-<%_ } _%>
 
     @Test
     public void testUserEquals() throws Exception {
         User user1 = new User();
-<%_ if (authenticationType !== 'oauth2') { _%>
         user1.setId(1L);
-<%_ } else { _%>
-        user1.setId("id1");
-<%_ } _%>
         User user2 = new User();
-<%_ if (authenticationType !== 'oauth2') { _%>
         user2.setId(1L);
-<%_ } else { _%>
-        user2.setId("id1");
-<%_ } _%>
         assertThat(user1).isEqualTo(user2);
-<%_ if (authenticationType !== 'oauth2') { _%>
         user2.setId(2L);
-<%_ } else { _%>
-        user2.setId("id2");
-<%_ } _%>
         assertThat(user1).isNotEqualTo(user2);
         user1.setId(null);
         assertThat(user1).isNotEqualTo(user2);
@@ -788,11 +762,9 @@ public class UserResourceIT {
         assertThat(authorityA).isEqualTo(authorityB);
         assertThat(authorityA.hashCode()).isEqualTo(authorityB.hashCode());
     }
-<%_ if (authenticationType !== 'oauth2') { _%>
 
     @MockBean(MailService.class)
     MailService mailService() {
         return Mockito.mock(MailService.class);
     }
-<%_ } _%>
 }

@@ -31,24 +31,11 @@ _%>
     <%_ } else { _%>
     public HttpResponse<List<<%= instanceType %>>> getAll<%= entityClassPlural %>(HttpRequest request, @QueryCriteria <%= entityClass %>Criteria criteria, Pageable pageable) {
         log.debug("REST request to get <%= entityClassPlural %> by criteria: {}", criteria);
-        SortValidator.checkSortable(<%= persistClass %>.class, pageable.getSort(), <%- sortEntityName %>);
+        pageable = SortValidator.checkSortable(<%= persistClass %>.class, pageable, <%- sortEntityName %>);
         Page<<%= instanceType %>> page = <%= entityInstance %>QueryService.findByCriteria(criteria, pageable);
         return HttpResponse.ok(page.getContent()).headers(headers ->
             PaginationUtil.generatePaginationHttpHeaders(headers, hostResolver.resolve(request), request, page));
     <%_ } _%>
-    }
-
-    /**
-     * {@code GET  /<%= entityApiUrl %>/count} : count all the <%= entityInstancePlural %>.
-     *
-     * @param criteria the criteria which the requested entities should match.
-     * @return the {@link HttpResponse} with status {@code 200 (OK)} and the count in body.
-     */
-    @Get("/<%= entityApiUrl %>/count")
-    @ExecuteOn(TaskExecutors.IO)
-    public HttpResponse<Long> count<%= entityClassPlural %>(@QueryCriteria <%= entityClass %>Criteria criteria) {
-        log.debug("REST request to count <%= entityClassPlural %> by criteria: {}", criteria);
-        return HttpResponse.ok(<%= entityInstance %>QueryService.countByCriteria(criteria));
     }
 <%_ } else { _%>
     <%_ if (pagination === 'no') { _%>
@@ -61,11 +48,11 @@ _%>
     <%_ } if (pagination !== 'no') { _%>
     public HttpResponse<List<<%= instanceType %>>> getAll<%= entityClassPlural %>(HttpRequest request, Pageable pageable<% if (fieldsContainNoOwnerOneToOne) { %>, @Nullable String filter<% } %><% if (fieldsContainOwnerManyToMany) { %>, @Nullable Boolean eagerload<% } %>) {<%- include('get_all_stream_template', {viaService: viaService}); -%>
         log.debug("REST request to get a page of <%= entityClassPlural %>");
-        SortValidator.checkSortable(<%= persistClass %>.class, pageable.getSort(), <%- sortEntityName %>);
+        pageable = SortValidator.checkSortable(<%= persistClass %>.class, pageable, <%- sortEntityName %>);
     <%_ if (viaService) { _%>
         <%_ if (fieldsContainOwnerManyToMany) { _%>
         Page<<%= instanceType %>> page;
-        if (eagerload != null && eagerload) {
+        if (eagerload == null || eagerload) {
             page = <%= entityInstance %>Service.findAllWithEagerRelationships(pageable);
         } else {
             page = <%= entityInstance %>Service.findAll(pageable);
@@ -76,7 +63,7 @@ _%>
     <%_ } else { _%>
         <%_ if (fieldsContainOwnerManyToMany) { _%>
         Page<<%= instanceType %>> page;
-        if (eagerload != null && eagerload) {
+        if (eagerload == null || eagerload) {
             page = <%= entityInstance %>Repository.findAllWithEagerRelationships(pageable)<% if (dto === 'mapstruct') { %>.map(<%= entityToDtoReference %>)<% } %>;
         } else {
             page = <%= entityInstance %>Repository.findAll(pageable)<% if (dto !== 'mapstruct') { %>;<% } else { %>.map(<%= entityToDtoReference %>);<% } %>

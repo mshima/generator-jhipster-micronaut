@@ -2,6 +2,7 @@ package <%= packageName %>.web.rest.errors.handlers;
 
 import <%= packageName %>.web.rest.errors.ErrorConstants;
 import <%= packageName %>.web.rest.errors.FieldErrorVM;
+import <%= packageName %>.web.rest.errors.ObjectName;
 import io.micronaut.context.annotation.Primary;
 import io.micronaut.core.annotation.Nullable;
 import io.micronaut.core.convert.exceptions.ConversionErrorException;
@@ -82,7 +83,7 @@ public class ProblemErrorResponseProcessor extends ProblemHandler implements Err
                 .withType(ErrorConstants.CONSTRAINT_VIOLATION_TYPE)
                 .withTitle("Method argument not valid")
                 .withStatus(Status.BAD_REQUEST)
-                .withDetail(UNEXPECTED)
+                .withDetail(ErrorConstants.VALIDATION_DETAIL)
                 .with(MESSAGE_KEY, ErrorConstants.ERR_VALIDATION)
                 .with(FIELD_ERRORS_KEY, fieldErrors(violations))
                 .build();
@@ -204,7 +205,8 @@ public class ProblemErrorResponseProcessor extends ProblemHandler implements Err
      * The error of a field: the name of the validated object, as the clients know it, the path of the field in it,
      * and the code of the constraint. The object is the argument of the method that was validated, like the body of
      * the request, or the bean itself when it was validated alone; a parameter with a constraint of its own, like a
-     * path variable, is a field of its controller.
+     * path variable, is a field of its controller. Its name is the one of its class, without the suffix of a DTO, or
+     * the one its {@link ObjectName} gives.
      */
     private static FieldErrorVM fieldError(ConstraintViolation<?> violation) {
         Class<?> objectType = userClass(violation.getRootBeanClass());
@@ -224,8 +226,9 @@ public class ProblemErrorResponseProcessor extends ProblemHandler implements Err
             objectType = userClass(violation.getRootBeanClass());
             field.add(0, parameter);
         }
+        ObjectName objectName = objectType.getAnnotation(ObjectName.class);
         return new FieldErrorVM(
-            NameUtils.decapitalize(objectType.getSimpleName()).replaceFirst("DTO$", ""),
+            objectName != null ? objectName.value() : NameUtils.decapitalize(objectType.getSimpleName()).replaceFirst("DTO$", ""),
             String.join(".", field),
             violation.getMessage(),
             violation.getConstraintDescriptor().getAnnotation().annotationType().getSimpleName()

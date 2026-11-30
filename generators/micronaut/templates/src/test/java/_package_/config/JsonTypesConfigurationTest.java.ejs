@@ -1,0 +1,125 @@
+package <%= packageName %>.config;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+<%_ if (serviceDiscoveryEureka) { _%>
+import io.micronaut.discovery.eureka.client.v2.InstanceInfo;
+<%_ } _%>
+import io.micronaut.test.extensions.junit5.annotation.MicronautTest;
+import jakarta.inject.Inject;
+import java.math.BigDecimal;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZonedDateTime;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
+
+/**
+ * Test class for {@link JsonTypesConfiguration}: the JSON type of a value is the one of its property, but for a
+ * {@link Long} and a {@link BigDecimal}, read from a number or from a text.
+ */
+@MicronautTest(startApplication = false, transactional = false)
+class JsonTypesConfigurationTest {
+
+    public static class Values {
+
+        public Long longValue;
+        public BigDecimal bigDecimalValue;
+        public Integer integerValue;
+        public Float floatValue;
+        public Double doubleValue;
+        public Boolean booleanValue;
+        public String stringValue;
+        public UUID uuidValue;
+        public Instant instantValue;
+        public LocalDate localDateValue;
+        public ZonedDateTime zonedDateTimeValue;
+        public Duration durationValue;
+    }
+
+    @Inject
+    ObjectMapper objectMapper;
+
+    @Test
+    void readsALongAndABigDecimalFromANumberOrAText() {
+        Values values = objectMapper.readValue("{\"longValue\":\"9007199254740993\",\"bigDecimalValue\":\"18437.12\"}", Values.class);
+        assertThat(values.longValue).isEqualTo(9007199254740993L);
+        assertThat(values.bigDecimalValue).isEqualByComparingTo("18437.12");
+
+        values = objectMapper.readValue("{\"longValue\":1,\"bigDecimalValue\":18437.12}", Values.class);
+        assertThat(values.longValue).isEqualTo(1L);
+        assertThat(values.bigDecimalValue).isEqualByComparingTo("18437.12");
+    }
+
+    @Test
+    void readsTheOtherTypesFromTheirOwnJsonType() {
+        Values values = objectMapper.readValue(
+            "{\"integerValue\":1,\"floatValue\":1.5,\"doubleValue\":2,\"booleanValue\":true,\"stringValue\":\"x\"," +
+                "\"uuidValue\":\"00000000-0000-0000-0000-000000000001\",\"instantValue\":\"2026-01-01T19:08:00Z\"," +
+                "\"localDateValue\":\"2026-01-01\",\"zonedDateTimeValue\":\"2026-01-01T19:08:00.000Z\",\"durationValue\":\"PT1M\"}",
+            Values.class
+        );
+        assertThat(values.integerValue).isEqualTo(1);
+        assertThat(values.floatValue).isEqualTo(1.5f);
+        assertThat(values.doubleValue).isEqualTo(2.0);
+        assertThat(values.booleanValue).isTrue();
+        assertThat(values.stringValue).isEqualTo("x");
+        assertThat(values.uuidValue).isEqualTo(UUID.fromString("00000000-0000-0000-0000-000000000001"));
+        assertThat(values.instantValue).isEqualTo(Instant.parse("2026-01-01T19:08:00Z"));
+        assertThat(values.localDateValue).isEqualTo(LocalDate.parse("2026-01-01"));
+        assertThat(values.zonedDateTimeValue.toInstant()).isEqualTo(Instant.parse("2026-01-01T19:08:00Z"));
+        assertThat(values.durationValue).isEqualTo(Duration.ofMinutes(1));
+    }
+
+    @Test
+    void readsAnEmptyTextOfADateAsNoValue() {
+        Values values = objectMapper.readValue("{\"localDateValue\":\"\",\"instantValue\":\"\"}", Values.class);
+        assertThat(values.localDateValue).isNull();
+        assertThat(values.instantValue).isNull();
+    }
+
+    @Test
+    void refusesAValueOfAnotherType() {
+        for (String json : new String[] {
+            "{\"integerValue\":\"1\"}",
+            "{\"integerValue\":1.5}",
+            "{\"longValue\":1.5}",
+            "{\"floatValue\":\"1.5\"}",
+            "{\"doubleValue\":\"1.5\"}",
+            "{\"booleanValue\":\"true\"}",
+            "{\"booleanValue\":1}",
+            "{\"stringValue\":1}",
+            "{\"stringValue\":true}",
+            "{\"uuidValue\":1}",
+            "{\"instantValue\":1700000000}",
+            "{\"localDateValue\":20000}",
+            "{\"zonedDateTimeValue\":1700000000.5}",
+            "{\"durationValue\":60}",
+        }) {
+            assertThatThrownBy(() -> objectMapper.readValue(json, Values.class))
+                .as(json)
+                .isInstanceOf(JacksonException.class);
+        }
+    }
+<%_ if (serviceDiscoveryEureka) { _%>
+
+    @Test
+    void readsAnAnswerOfTheRegistryAsJacksonReadsIt() {
+        // An instance as the JHipster Registry answers it: its booleans and some of its numbers are texts
+        InstanceInfo instance = objectMapper.readValue(
+            "{\"instanceId\":\"<%= baseName %>:1\",\"hostName\":\"172.21.0.5\",\"app\":\"<%= baseName.toUpperCase() %>\",\"ipAddr\":\"172.21.0.5\"," +
+                "\"status\":\"UP\",\"port\":{\"$\":8081,\"@enabled\":\"true\"},\"securePort\":{\"$\":0,\"@enabled\":\"false\"}," +
+                "\"dataCenterInfo\":{\"@class\":\"com.netflix.appinfo.InstanceInfo$DefaultDataCenterInfo\",\"name\":\"MyOwn\"}," +
+                "\"isCoordinatingDiscoveryServer\":\"false\",\"lastUpdatedTimestamp\":\"1796005013430\"}",
+            InstanceInfo.class
+        );
+        assertThat(instance.getInstanceId()).isEqualTo("<%= baseName %>:1");
+        assertThat(instance.getPort()).isEqualTo(8081);
+        assertThat(instance.getStatus()).isEqualTo(InstanceInfo.Status.UP);
+    }
+<%_ } _%>
+}

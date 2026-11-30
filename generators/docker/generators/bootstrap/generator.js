@@ -35,18 +35,27 @@ export default class extends BaseApplicationGenerator {
           _JAVA_OPTIONS: '-Xmx512m -Xms256m',
           MICRONAUT_ENVIRONMENTS: 'prod',
         });
+        if (application.serviceDiscoveryEureka) {
+          // The JHipster Registry: the Eureka server, and the config server of bootstrap.yml, which gives the central
+          // configuration of the deployment, the jwt secret key shared with the gateway included.
+          const jhipsterRegistryUrl = 'http://admin:$${jhipster.registry.password}@jhipster-registry:8761/';
+          mutateData(dockerApplicationEnvironment, {
+            EUREKA_CLIENT_DEFAULT_ZONE: `${jhipsterRegistryUrl}eureka`,
+            SPRING_CLOUD_CONFIG_URI: `${jhipsterRegistryUrl}config`,
+          });
+        }
         if (databaseTypeSql) {
           const databaseName = prodDatabaseTypeMysql || prodDatabaseTypeMariadb ? baseName.toLowerCase() : baseName;
-          const jdbcUrl = getJdbcUrl(prodDatabaseType, {
-            hostname: prodDatabaseType,
-            databaseName,
-          });
-
-          mutateData(dockerApplicationEnvironment, {
-            JDBC_URL: jdbcUrl,
-            JDBC_USERNAME: application.prodDatabaseUsername,
-            JDBC_PASSWORD: application.prodDatabasePassword,
-          });
+          // The host of the database is its service: its name in the docker compose files of the application,
+          // `<application>-<service>` in a deployment, like the Spring Boot applications of generator-jhipster.
+          const addDatabaseEnvironment = (environment, hostPrefix) =>
+            mutateData(environment, {
+              JDBC_URL: getJdbcUrl(prodDatabaseType, { hostname: `${hostPrefix}${prodDatabaseType}`, databaseName }),
+              JDBC_USERNAME: application.prodDatabaseUsername,
+              JDBC_PASSWORD: application.prodDatabasePassword,
+            });
+          addDatabaseEnvironment(dockerApplicationEnvironment, '');
+          addDatabaseEnvironment(application.dockerDeploymentEnvironment, application.dockerDeploymentServicePrefix);
         }
         if (application.cacheProviderRedis) {
           // generator-jhipster gives the cache environment to a Spring Boot application only.
@@ -55,12 +64,16 @@ export default class extends BaseApplicationGenerator {
             JHIPSTER_CACHE_REDIS_CLUSTER: false,
           });
         }
-        if (application.authenticationTypeOauth2) {
-          const clientId = application.applicationTypeMicroservice ? 'internal' : 'web_app';
+        if (application.authenticationTypeOauth2 && application.applicationTypeMicroservice) {
+          // A resource server: the issuer of the access tokens, its keys found by its OpenID configuration.
           mutateData(dockerApplicationEnvironment, {
             MICRONAUT_SECURITY_OAUTH2_CLIENTS_OIDC_OPENID_ISSUER: 'http://keycloak:9080/realms/jhipster',
-            MICRONAUT_SECURITY_OAUTH2_CLIENTS_OIDC_CLIENT_ID: clientId,
-            MICRONAUT_SECURITY_OAUTH2_CLIENTS_OIDC_CLIENT_SECRET: clientId,
+          });
+        } else if (application.authenticationTypeOauth2) {
+          mutateData(dockerApplicationEnvironment, {
+            MICRONAUT_SECURITY_OAUTH2_CLIENTS_OIDC_OPENID_ISSUER: 'http://keycloak:9080/realms/jhipster',
+            MICRONAUT_SECURITY_OAUTH2_CLIENTS_OIDC_CLIENT_ID: 'web_app',
+            MICRONAUT_SECURITY_OAUTH2_CLIENTS_OIDC_CLIENT_SECRET: 'web_app',
           });
         }
       },

@@ -78,9 +78,11 @@ export const serverFiles = {
       templates: [
         'config/ActiveProfilesInfoSource.java',
         'config/ApplicationProperties.java',
+        'config/CorsFilter.java',
         'config/Constants.java',
         'config/DefaultProfileUtil.java',
         'config/JacksonConfiguration.java',
+        'config/JsonTypesConfiguration.java',
         'config/ProblemModule.java',
         'config/JHipsterConfigurationEndpoint.java',
         'config/JHipsterLoggersEndpoint.java',
@@ -89,6 +91,14 @@ export const serverFiles = {
         'config/SnakeCasePhysicalNamingStrategy.java',
         'config/metric/JHipsterMetricsEndpoint.java',
       ],
+    }),
+    javaMainPackageTemplatesBlock({
+      condition: generator => generator.serviceDiscoveryType === 'eureka',
+      templates: ['config/EurekaRegistrationUrls.java'],
+    }),
+    javaTestPackageTemplatesBlock({
+      condition: generator => generator.serviceDiscoveryType === 'eureka',
+      templates: ['config/EurekaRegistrationUrlsTest.java'],
     }),
     javaTestPackageTemplatesBlock({
       condition: generator => generator.cacheProvider === 'redis',
@@ -146,6 +156,7 @@ export const serverFiles = {
         'web/rest/errors/BadRequestAlertException.java',
         'web/rest/errors/ErrorConstants.java',
         'web/rest/errors/FieldErrorVM.java',
+        'web/rest/errors/ObjectName.java',
         // Sort
         'domain/NotSortable.java',
         'web/rest/SortValidator.java',
@@ -163,7 +174,12 @@ export const serverFiles = {
   ],
   serverJavaConfigTest: [
     javaTestPackageTemplatesBlock({
-      templates: ['config/CorsController.java', 'config/CorsTest.java'],
+      templates: [
+        'config/CorsController.java',
+        'config/CorsTest.java',
+        'config/CorsWithoutOriginsTest.java',
+        'config/JsonTypesConfigurationTest.java',
+      ],
     }),
   ],
   serverJavaSecurityTest: [
@@ -182,6 +198,7 @@ export const serverFiles = {
         'web/rest/errors/ExceptionTranslatorIT.java',
         'web/rest/errors/ExceptionTranslatorTestController.java',
         'web/rest/errors/TestDTO.java',
+        'web/rest/SortValidatorTest.java',
         'test/util/TestUtil.java',
       ],
     }),

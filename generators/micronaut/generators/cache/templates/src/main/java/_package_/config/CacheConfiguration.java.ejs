@@ -1,8 +1,8 @@
-package <%=packageName%>.config;
+package <%= packageName %>.config;
 
 import java.util.Properties;
 
-import <%=packageName%>.util.JHipsterProperties;
+import <%= packageName %>.util.JHipsterProperties;
 import io.micronaut.context.ApplicationContext;
 import io.micronaut.context.annotation.Factory;
 
@@ -18,6 +18,14 @@ import com.github.benmanes.caffeine.jcache.configuration.CaffeineConfiguration;
 import java.util.OptionalLong;
 import java.util.concurrent.TimeUnit;
 <%_ } _%>
+<%_ if (cacheProvider === 'hazelcast') { _%>
+import com.hazelcast.cache.HazelcastCachingProvider;
+import com.hazelcast.cache.HazelcastMemberCachingProvider;
+import com.hazelcast.config.Config;
+import com.hazelcast.core.Hazelcast;
+import com.hazelcast.core.HazelcastInstance;
+import io.micronaut.context.annotation.Bean;
+<%_ } _%>
 <%_ if (cacheProvider === 'redis') { _%>
 import java.net.URI;
 import org.redisson.Redisson;
@@ -28,33 +36,41 @@ import org.redisson.jcache.configuration.RedissonConfiguration;
 <%_ } _%>
 
 import javax.cache.CacheManager;
-<%_ if (cacheProvider === 'redis') { _%>
+<%_ if (cacheProvider === 'redis' || cacheProvider === 'hazelcast') { _%>
 import javax.cache.Caching;
 import javax.cache.configuration.MutableConfiguration;
 import javax.cache.expiry.CreatedExpiryPolicy;
 import javax.cache.expiry.Duration;
 <%_ } _%>
 import jakarta.inject.Singleton;
-<%_ if (cacheProvider === 'redis') { _%>
+<%_ if (cacheProvider === 'redis' || cacheProvider === 'hazelcast') { _%>
 import java.util.concurrent.TimeUnit;
 <%_ } _%>
 
 @Factory
 public class CacheConfiguration {
+<%_ if (cacheProvider === 'hazelcast') { _%>
+
+    /** The name of the Hazelcast instance and of its cluster. */
+    public static final String HAZELCAST_INSTANCE_NAME = "<%= baseName %>";
+<%_ } _%>
 
     private final javax.cache.configuration.Configuration<Object, Object> jcacheConfiguration;
 
     public CacheConfiguration(JHipsterProperties jHipsterProperties) {
-        <%_ if (cacheProvider === 'ehcache') { _%>
-        JHipsterProperties.Cache.Ehcache ehcache =
-            jHipsterProperties.getCache().getEhcache();
+<%_ if (cacheProvider === 'ehcache') { _%>
+        JHipsterProperties.Cache.Ehcache ehcache = jHipsterProperties.getCache().getEhcache();
 
         jcacheConfiguration = Eh107Configuration.fromEhcacheCacheConfiguration(
-            CacheConfigurationBuilder.newCacheConfigurationBuilder(Object.class, Object.class,
-                ResourcePoolsBuilder.heap(ehcache.getMaxEntries()))
+            CacheConfigurationBuilder.newCacheConfigurationBuilder(
+                Object.class,
+                Object.class,
+                ResourcePoolsBuilder.heap(ehcache.getMaxEntries())
+            )
                 .withExpiry(ExpiryPolicyBuilder.timeToLiveExpiration(Duration.ofSeconds(ehcache.getTimeToLiveSeconds())))
-                .build());
-        <%_ } else if (cacheProvider === 'caffeine') { _%>
+                .build()
+        );
+<%_ } else if (cacheProvider === 'caffeine') { _%>
         JHipsterProperties.Cache.Caffeine caffeine = jHipsterProperties.getCache().getCaffeine();
 
         CaffeineConfiguration<Object, Object> caffeineConfiguration = new CaffeineConfiguration<>();
@@ -62,16 +78,16 @@ public class CacheConfiguration {
         caffeineConfiguration.setExpireAfterWrite(OptionalLong.of(TimeUnit.SECONDS.toNanos(caffeine.getTimeToLiveSeconds())));
         caffeineConfiguration.setStatisticsEnabled(true);
         jcacheConfiguration = caffeineConfiguration;
-        <%_ } else if (cacheProvider === 'redis') { _%>
+<%_ } else if (cacheProvider === 'redis') { _%>
         MutableConfiguration<Object, Object> jcacheConfig = new MutableConfiguration<>();
 
         URI redisUri = URI.create(jHipsterProperties.getCache().getRedis().getServer()[0]);
 
         Config config = new Config();
-        <%_ if (databaseTypeSql) { _%>
+  <%_ if (databaseTypeSql) { _%>
         // Fix Hibernate lazy initialization https://github.com/jhipster/generator-jhipster/issues/22889
         config.setCodec(new org.redisson.codec.SerializationCodec());
-        <%_ } _%>
+  <%_ } _%>
         if (jHipsterProperties.getCache().getRedis().isCluster()) {
             ClusterServersConfig clusterServersConfig = config
                 .useClusterServers()
@@ -98,44 +114,95 @@ public class CacheConfiguration {
         jcacheConfig.setStatisticsEnabled(true);
         jcacheConfig.setExpiryPolicyFactory(CreatedExpiryPolicy.factoryOf(new Duration(TimeUnit.SECONDS, jHipsterProperties.getCache().getRedis().getExpiration())));
         jcacheConfiguration = RedissonConfiguration.fromInstance(Redisson.create(config), jcacheConfig);
-        <%_ } _%>
+<%_ } else if (cacheProvider === 'hazelcast') { _%>
+        MutableConfiguration<Object, Object> hazelcastConfiguration = new MutableConfiguration<>();
+        hazelcastConfiguration.setStatisticsEnabled(true);
+        hazelcastConfiguration.setExpiryPolicyFactory(
+            CreatedExpiryPolicy.factoryOf(
+                new Duration(TimeUnit.SECONDS, jHipsterProperties.getCache().getHazelcast().getTimeToLiveSeconds())
+            )
+        );
+        jcacheConfiguration = hazelcastConfiguration;
+<%_ } _%>
     }
+<%_ if (cacheProvider === 'hazelcast') { _%>
 
+    /**
+     * The Hazelcast member of the application, alone: it looks for no other member, a cluster needing a configuration
+     * of its own.
+     */
+    @Singleton
+    @Bean(preDestroy = "shutdown")
+    public HazelcastInstance hazelcastInstance() {
+        Config config = new Config();
+        config.setInstanceName(HAZELCAST_INSTANCE_NAME);
+        config.setClusterName(HAZELCAST_INSTANCE_NAME);
+        config.getNetworkConfig().setPortAutoIncrement(true);
+        config.getNetworkConfig().getJoin().getAutoDetectionConfig().setEnabled(false);
+        config.getNetworkConfig().getJoin().getMulticastConfig().setEnabled(false);
+        config.getNetworkConfig().getJoin().getTcpIpConfig().setEnabled(false);
+        return Hazelcast.getOrCreateHazelcastInstance(config);
+    }
+<%_ } _%>
+
+<%_ if (cacheProvider === 'hazelcast') { _%>
+    /**
+     * The caches of the application, the Hibernate second level cache included.
+     */
+    @Singleton
+    public CacheManager cacheManager(ApplicationContext applicationContext, HazelcastInstance hazelcastInstance) {
+<%_ } else { _%>
     @Singleton
     public CacheManager cacheManager(ApplicationContext applicationContext) {
-        <%_ if (cacheProvider === 'ehcache') { _%>
+<%_ } _%>
+<%_ if (cacheProvider === 'ehcache') { _%>
         CacheManager cacheManager = new EhcacheCachingProvider().getCacheManager(
-            null, applicationContext.getClassLoader(), new Properties());
-        <%_ } else if (cacheProvider === 'caffeine') { _%>
+            null,
+            applicationContext.getClassLoader(),
+            new Properties()
+        );
+<%_ } else if (cacheProvider === 'caffeine') { _%>
         CacheManager cacheManager = new CaffeineCachingProvider().getCacheManager(
                 null, applicationContext.getClassLoader(), new Properties());
-        <%_ } else if (cacheProvider === 'redis') { _%>
+<%_ } else if (cacheProvider === 'redis') { _%>
         CacheManager cacheManager = Caching.getCachingProvider(applicationContext.getClassLoader()).getCacheManager();
-        <%_ } _%>
+<%_ } else if (cacheProvider === 'hazelcast') { _%>
+        CacheManager cacheManager = Caching.getCachingProvider(
+            HazelcastMemberCachingProvider.class.getName(),
+            applicationContext.getClassLoader()
+        ).getCacheManager(
+            null,
+            applicationContext.getClassLoader(),
+            HazelcastCachingProvider.propertiesByInstanceItself(hazelcastInstance)
+        );
+<%_ } _%>
         customizeCacheManager(cacheManager);
         return cacheManager;
     }
 
     private void customizeCacheManager(CacheManager cm) {
-        <%_ if (!skipUserManagement || (authenticationTypeOauth2 && databaseType !== 'no')) { _%>
-        createCache(cm, <%=packageName%>.repository.UserRepository.USERS_CACHE);
-          <%_ if (enableHibernateCache) { _%>
-        createCache(cm, <%=packageName%>.domain.User.class.getName());
-        createCache(cm, <%=packageName%>.domain.Authority.class.getName());
-        createCache(cm, <%=packageName%>.domain.User.class.getName() + ".authorities");
-            <%_ if (authenticationType === 'session') { _%>
-            <%_ } _%>
-          <%_ } _%>
-        <%_ } _%>
-        <%_ if (cacheProvider === 'ehcache') { _%>
+<%_ if (!skipUserManagement) { _%>
+        createCache(cm, <%= packageName %>.repository.UserRepository.USERS_CACHE);
+  <%_ if (enableHibernateCache) { _%>
+        createCache(cm, <%= packageName %>.domain.User.class.getName());
+        createCache(cm, <%= packageName %>.domain.Authority.class.getName());
+        createCache(cm, <%= packageName %>.domain.User.class.getName() + ".authorities");
+    <%_ if (authenticationType === 'session') { _%>
+    <%_ } _%>
+  <%_ } _%>
+<%_ } _%>
+<%_ if (cacheProvider === 'ehcache') { _%>
         // jhipster-needle-ehcache-add-entry
-        <%_ } _%>
-        <%_ if (cacheProvider === 'caffeine') { _%>
+<%_ } _%>
+<%_ if (cacheProvider === 'caffeine') { _%>
         // jhipster-needle-caffeine-add-entry
-        <%_ } _%>
-        <%_ if (cacheProvider === 'redis') { _%>
+<%_ } _%>
+<%_ if (cacheProvider === 'redis') { _%>
         // jhipster-needle-redis-add-entry
-        <%_ } _%>
+<%_ } _%>
+<%_ if (cacheProvider === 'hazelcast') { _%>
+        // jhipster-needle-hazelcast-add-entry
+<%_ } _%>
     }
 
     private void createCache(javax.cache.CacheManager cm, String cacheName) {

@@ -1,6 +1,8 @@
 import BaseApplicationGenerator from 'generator-jhipster/generators/base-application';
 import { javaMainPackageTemplatesBlock } from 'generator-jhipster/generators/java/support';
 
+import { notPersistableRelationships, readOnlyRelationships } from '../../internal/entity-edits.js';
+
 /**
  * The persistence of the entities in a SQL database: the sections of the class of each entity, partials of
  * generator-jhipster, its repository, and the queries of an entity with filter by its criteria.
@@ -75,6 +77,21 @@ export default class extends BaseApplicationGenerator {
             sections: entityFiles,
             context: { ...application, ...entity },
           });
+        }
+      },
+    });
+  }
+
+  get [BaseApplicationGenerator.POST_WRITING_ENTITIES]() {
+    return this.asPostWritingEntitiesTaskGroup({
+      relationshipsOfTheEntityClass({ application, entities }) {
+        // The class of the entity is written by the partials of generator-jhipster: a relationship not marked
+        // persistable, the side that does not own it, is ignored in a body and not repeated in the answer.
+        for (const entity of entities.filter(entity => !entity.skipServer && !entity.builtIn && !entity.reactive)) {
+          const readOnly = notPersistableRelationships(entity);
+          if (readOnly.length === 0) continue;
+          const file = `${application.srcMainJava}${entity.entityAbsoluteFolder}domain/${entity.persistClass}.java`;
+          this.editFile(file, content => readOnlyRelationships(content, readOnly, file));
         }
       },
     });

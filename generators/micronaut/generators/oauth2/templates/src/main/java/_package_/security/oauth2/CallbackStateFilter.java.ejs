@@ -1,0 +1,74 @@
+package <%= packageName %>.security.oauth2;
+
+import io.micronaut.context.annotation.Requires;
+import io.micronaut.context.annotation.Value;
+import io.micronaut.core.annotation.Nullable;
+import io.micronaut.http.HttpMethod;
+import io.micronaut.http.HttpRequest;
+import io.micronaut.http.HttpResponse;
+import io.micronaut.http.HttpStatus;
+import io.micronaut.http.annotation.RequestFilter;
+import io.micronaut.http.annotation.ServerFilter;
+import io.micronaut.http.exceptions.HttpStatusException;
+import io.micronaut.http.server.filter.FilterBodyParser;
+import io.micronaut.http.uri.UriTemplate;
+import io.micronaut.security.oauth2.configuration.OauthConfiguration;
+import io.micronaut.security.oauth2.endpoint.authorization.state.StateSerDes;
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+
+/**
+ * Refuses with 400 a request of the login callback whose {@code state} cannot be decoded: Micronaut Security decodes it
+ * ({@code JacksonStateSerDes}) with a Base64 decoder whose {@code IllegalArgumentException} it does not catch, which
+ * would be answered 500 with the text of the decoder. A state that decodes, valid or not, is left to the callback.
+ */
+@ServerFilter(ServerFilter.MATCH_ALL_PATTERN)
+@Requires(beans = StateSerDes.class)
+public class CallbackStateFilter {
+
+    /** The name of the client of the login, in {@code micronaut.security.oauth2.clients}. */
+    private static final String PROVIDER = "oidc";
+
+    private final StateSerDes stateSerDes;
+
+    private final FilterBodyParser filterBodyParser;
+
+    private final String callbackPath;
+
+    public CallbackStateFilter(
+        StateSerDes stateSerDes,
+        FilterBodyParser filterBodyParser,
+        @Value("${micronaut.security.oauth2.callback-uri:}") String callbackUri,
+        @Nullable OauthConfiguration oauthConfiguration
+    ) {
+        this.stateSerDes = stateSerDes;
+        this.filterBodyParser = filterBodyParser;
+        // The callback of the login as configured, else the default of Micronaut Security
+        String uri = callbackUri.isEmpty() && oauthConfiguration != null ? oauthConfiguration.getCallbackUri() : callbackUri;
+        this.callbackPath = uri.isEmpty() ? "" : UriTemplate.of(uri).expand(Map.of("provider", PROVIDER));
+    }
+
+    @RequestFilter
+    public CompletableFuture<@Nullable HttpResponse<?>> filter(HttpRequest<?> request) {
+        if (callbackPath.isEmpty() || !callbackPath.equals(request.getPath())) {
+            return CompletableFuture.completedFuture(null);
+        }
+        if (request.getMethod() == HttpMethod.POST) {
+            // The response of the identity provider posted as a form (response_mode=form_post)
+            return filterBodyParser.parseBody(request).thenApply(form -> check(form.get("state")));
+        }
+        return CompletableFuture.completedFuture(check(request.getParameters().get("state")));
+    }
+
+    @Nullable
+    private HttpResponse<?> check(@Nullable Object state) {
+        if (state instanceof String value && !value.isEmpty()) {
+            try {
+                stateSerDes.deserialize(value);
+            } catch (IllegalArgumentException e) {
+                throw new HttpStatusException(HttpStatus.BAD_REQUEST, "Invalid state");
+            }
+        }
+        return null;
+    }
+}

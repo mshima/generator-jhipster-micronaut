@@ -16,16 +16,15 @@
  See the License for the specific language governing permissions and
  limitations under the License.
 -%>
-package <%= packageName %>.service;
+package <%= entityAbsolutePackage %>.service;
 
-<%_
-const instanceType = (dto === 'mapstruct') ? dtoClass : persistClass;
-const instanceName = (dto === 'mapstruct') ? dtoInstance : persistInstance;
+<%_ const instanceType = (dto === 'mapstruct') ? dtoClass : persistClass;
+    const instanceName = (dto === 'mapstruct') ? dtoInstance : persistInstance;
 _%>
 <%_ if (dto === 'mapstruct') { _%>
-import <%= packageName %>.service.dto.<%= dtoClass %>;
+import <%= entityAbsolutePackage %>.service.dto.<%= dtoClass %>;
 <%_ } else { _%>
-import <%= packageName %>.domain.<%= persistClass %>;
+import <%= entityAbsolutePackage %>.domain.<%= persistClass %>;
 <%_ } _%>
 <%_ if (pagination !== 'no' || fieldsContainOwnerManyToMany) { _%>
 
@@ -40,12 +39,12 @@ import reactor.core.publisher.Flux;
 import java.util.List;
 <%_ } _%>
 import java.util.Optional;
-<%_ if (databaseType === 'cassandra') { _%>
+<%_ if (databaseType === 'cassandra' || primaryKey.type === 'UUID') { _%>
 import java.util.UUID;
 <%_ } _%>
 
 /**
- * Service Interface for managing {@link <% if (dto === 'mapstruct') { %><%= packageName %>.domain.<% } %><%= persistClass %>}.
+ * Service Interface for managing {@link <% if (dto === 'mapstruct') { %><%= entityAbsolutePackage %>.domain.<% } %><%= persistClass %>}.
  */
 public interface <%= entityClass %>Service {
 
@@ -81,7 +80,7 @@ public interface <%= entityClass %>Service {
     List<<%= instanceType %>> findAllWhere<%= relationships[idx].relationshipNameCapitalized %>IsNull();
 <% } } -%>
 
-    <%_ if (fieldsContainOwnerManyToMany) { _%>
+<%_ if (fieldsContainOwnerManyToMany) { _%>
     /**
      * Get all the <%= entityInstancePlural %> with eager load of many-to-many relationships.
      *
@@ -90,14 +89,14 @@ public interface <%= entityClass %>Service {
     Page<<%= instanceType %>> findAllWithEagerRelationships(Pageable pageable);
     <% } -%>
 
-    <%_ if (reactive) { _%>
+<%_ if (reactive) { _%>
     /**
      * Get all the <%= entityInstancePlural %>.
      * @return the {@link Flux} of entities.
      */
     Flux<<%= instanceType %>> findAllAsFlux();
 
-    <%_ } _%>
+<%_ } _%>
     /**
      * Get the "id" <%= entityInstance %>.
      *

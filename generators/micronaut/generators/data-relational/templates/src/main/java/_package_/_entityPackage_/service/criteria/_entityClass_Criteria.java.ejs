@@ -1,4 +1,4 @@
-package <%= packageName %>.service.criteria;
+package <%= entityAbsolutePackage %>.service.criteria;
 
 <%_ for (const fieldType of [...new Set(fields.filter(field => field.filterableField && field.fieldIsEnum).map(field => field.fieldType))]) { _%>
 import <%= packageName %>.domain.enumeration.<%= fieldType %>;
@@ -10,8 +10,8 @@ import java.time.LocalTime;
 import tech.jhipster.service.filter.*;
 
 /**
- * Criteria class for the {@link <%= packageName %>.domain.<%= persistClass %>} entity. This class is used
- * in {@link <%= packageName %>.web.rest.<%= entityClass %>Resource} to receive all the possible filtering options from
+ * Criteria class for the {@link <%= entityAbsolutePackage %>.domain.<%= persistClass %>} entity. This class is used
+ * in {@link <%= entityAbsolutePackage %>.web.rest.<%= entityClass %>Resource} to receive all the possible filtering options from
  * the Http GET request parameters.
  * For example the following could be a valid request:
  * {@code /<%= entityApiUrl %>?id.greaterThan=5&attr1.contains=something&attr2.specified=false}

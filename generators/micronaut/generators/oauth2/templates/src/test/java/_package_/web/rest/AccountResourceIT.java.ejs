@@ -1,0 +1,72 @@
+package <%= packageName %>.web.rest;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static <%= packageName %>.security.TestAuthenticationFetcher.asUser;
+import static <%= packageName %>.test.util.TestUtil.exchange;
+
+import io.micronaut.http.HttpRequest;
+import io.micronaut.http.HttpResponse;
+import io.micronaut.http.HttpStatus;
+import io.micronaut.http.client.annotation.Client;
+import io.micronaut.rxjava3.http.client.Rx3HttpClient;
+import io.micronaut.test.extensions.junit5.annotation.MicronautTest;
+import jakarta.inject.Inject;
+import java.util.List;
+import java.util.Map;
+import <%= packageName %>.security.AuthoritiesConstants;
+import <%= packageName %>.security.TestAuthenticationFetcher;
+import org.junit.jupiter.api.Test;
+
+/**
+ * Integration tests for the {@link AccountResource} REST controller: the account of the user of the identity provider.
+ */
+@MicronautTest
+public class AccountResourceIT {
+
+    @Inject
+    @Client("/")
+    Rx3HttpClient client;
+
+    @Test
+    @SuppressWarnings("unchecked")
+    public void getAccountOfTheAuthenticatedUser() {
+        HttpResponse<Map> response = exchange(client, asUser(HttpRequest.GET("/api/account")), Map.class);
+
+        assertThat(response.status().getCode()).isEqualTo(HttpStatus.OK.getCode());
+        assertThat(response.body())
+            .containsEntry("login", TestAuthenticationFetcher.LOGIN)
+            .containsEntry("authorities", List.of(AuthoritiesConstants.USER))
+            .containsEntry("activated", true)
+            .containsEntry("langKey", "en");
+    }
+
+    @Test
+    public void getAccountWithoutAuthenticationIsUnauthorized() {
+        HttpResponse<?> response = exchange(client, HttpRequest.GET("/api/account"));
+
+        assertThat(response.status().getCode()).isEqualTo(HttpStatus.UNAUTHORIZED.getCode());
+    }
+
+    @Test
+    public void isAuthenticated() {
+        HttpResponse<?> response = exchange(client, asUser(HttpRequest.GET("/api/authenticate")));
+
+        assertThat(response.status().getCode()).isEqualTo(HttpStatus.NO_CONTENT.getCode());
+    }
+
+    @Test
+    public void isNotAuthenticated() {
+        HttpResponse<?> response = exchange(client, HttpRequest.GET("/api/authenticate"));
+
+        assertThat(response.status().getCode()).isEqualTo(HttpStatus.UNAUTHORIZED.getCode());
+    }
+
+    @Test
+    public void noUsersNorAuthorities() {
+        for (String path : List.of("/api/users", "/api/authorities", "/api/admin/users")) {
+            HttpResponse<?> response = exchange(client, TestAuthenticationFetcher.asAdmin(HttpRequest.GET(path)));
+
+            assertThat(response.status().getCode()).as(path).isEqualTo(HttpStatus.NOT_FOUND.getCode());
+        }
+    }
+}

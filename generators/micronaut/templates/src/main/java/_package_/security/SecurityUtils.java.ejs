@@ -1,28 +1,45 @@
-package <%=packageName%>.security;
+package <%= packageName %>.security;
 
 import io.micronaut.http.context.ServerRequestContext;
 import io.micronaut.security.authentication.Authentication;
 
+<%_ if (authenticationTypeOauth2) { _%>
 import java.util.Collection;
+import java.util.List;
+import java.util.Map;
+<%_ } _%>
 import java.util.Optional;
 
 /**
  * Utility class for Micronaut Security.
  */
 public final class SecurityUtils {
+<%_ if (authenticationTypeOauth2) { _%>
+
+    public static final String CLAIMS_NAMESPACE = "https://www.jhipster.tech/";
+<%_ } _%>
 
     private SecurityUtils() {
     }
 
     /**
+<%_ if (authenticationTypeOauth2) { _%>
+     * Get the login of the current user: none for an access token without the claim of its login, as in Spring.
+<%_ } else { _%>
      * Get the login of the current user.
+<%_ } _%>
      *
      * @return the login of the current user.
      */
     public static Optional<String> getCurrentUserLogin() {
         return ServerRequestContext.currentRequest()
             .flatMap(request -> request.getUserPrincipal(Authentication.class))
+<%_ if (authenticationTypeOauth2) { _%>
+            .map(Authentication::getName)
+            .filter(login -> !login.isEmpty());
+<%_ } else { _%>
             .map(Authentication::getName);
+<%_ } _%>
     }
 
     /**
@@ -44,14 +61,32 @@ public final class SecurityUtils {
      * @param authority the authority to check.
      * @return true if the current user has the authority, false otherwise.
      */
-    @SuppressWarnings("unchecked")
     public static boolean isCurrentUserInRole(String authority) {
         return ServerRequestContext.currentRequest()
             .flatMap(request -> request.getUserPrincipal(Authentication.class))
-            .map(authentication -> authentication.getAttributes().get("roles"))
-            .filter(Collection.class::isInstance)
-            .map(Collection.class::cast)
-            .map(roles -> roles.stream().anyMatch(role -> role.equals(authority)))
+            .map(authentication -> authentication.getRoles().contains(authority))
             .orElse(false);
     }
+<%_ if (authenticationTypeOauth2) { _%>
+
+    /**
+     * The authorities of the claims of an access token of the identity provider: the {@code groups} claim, else
+     * {@code roles}, else the roles of the JHipster namespace, the ones starting with {@code ROLE_} only.
+     *
+     * @param claims the claims of the token.
+     * @return the authorities.
+     */
+    public static List<String> extractAuthorityFromClaims(Map<String, Object> claims) {
+        return getRolesFromClaims(claims)
+            .stream()
+            .map(String::valueOf)
+            .filter(role -> role.startsWith("ROLE_"))
+            .toList();
+    }
+
+    private static Collection<?> getRolesFromClaims(Map<String, Object> claims) {
+        Object roles = claims.getOrDefault("groups", claims.getOrDefault("roles", claims.get(CLAIMS_NAMESPACE + "roles")));
+        return roles instanceof Collection<?> collection ? collection : List.of();
+    }
+<%_ } _%>
 }

@@ -1,0 +1,41 @@
+package <%- packageName %>.web.rest;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static <%- packageName %>.test.util.TestUtil.exchange;
+
+import io.micronaut.context.annotation.Value;
+import io.micronaut.http.HttpRequest;
+import io.micronaut.http.HttpResponse;
+import io.micronaut.http.HttpStatus;
+import io.micronaut.http.client.annotation.Client;
+import io.micronaut.rxjava3.http.client.Rx3HttpClient;
+import io.micronaut.test.extensions.junit5.annotation.MicronautTest;
+import jakarta.inject.Inject;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+
+/**
+ * Integration tests for the {@link AuthInfoResource} REST controller.
+ */
+@MicronautTest
+public class AuthInfoResourceIT {
+
+    @Inject
+    @Client("/")
+    Rx3HttpClient client;
+
+    @Value("${micronaut.security.oauth2.clients.oidc.openid.issuer}")
+    String issuer;
+
+    @Value("${micronaut.security.oauth2.clients.oidc.client-id}")
+    String clientId;
+
+    @Test
+    @SuppressWarnings("unchecked")
+    public void getAuthInfoWithoutAuthentication() {
+        HttpResponse<Map> response = exchange(client, HttpRequest.GET("/api/auth-info"), Map.class);
+
+        assertThat(response.status().getCode()).isEqualTo(HttpStatus.OK.getCode());
+        assertThat(response.body()).containsExactlyInAnyOrderEntriesOf(Map.of("issuer", issuer, "clientId", clientId));
+    }
+}

@@ -1,4 +1,4 @@
-package <%=packageName%>.security;
+package <%= packageName %>.security;
 
 import io.micronaut.http.HttpAttributes;
 import io.micronaut.http.HttpRequest;
@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Test;
 
 import jakarta.annotation.Nonnull;
 import java.util.Collections;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -21,7 +22,10 @@ public class SecurityUtilsUnitTest {
 
     @Test
     public void testGetCurrentUserLogin() {
-        HttpRequest request = HttpRequest.GET("/").setAttribute(HttpAttributes.PRINCIPAL, Authentication.build("admin", Collections.emptyMap()));
+        HttpRequest request = HttpRequest.GET("/").setAttribute(
+            HttpAttributes.PRINCIPAL,
+            Authentication.build("admin", Collections.emptyMap())
+        );
         ServerRequestContext.with(request, () -> {
             Optional<String> login = SecurityUtils.getCurrentUserLogin();
             assertThat(login).contains("admin");
@@ -30,7 +34,10 @@ public class SecurityUtilsUnitTest {
 
     @Test
     public void testIsAuthenticated() {
-        HttpRequest request = HttpRequest.GET("/").setAttribute(HttpAttributes.PRINCIPAL, Authentication.build("admin", Collections.emptyMap()));
+        HttpRequest request = HttpRequest.GET("/").setAttribute(
+            HttpAttributes.PRINCIPAL,
+            Authentication.build("admin", Collections.emptyMap())
+        );
         ServerRequestContext.with(request, () -> {
             boolean isAuthenticated = SecurityUtils.isAuthenticated();
             assertThat(isAuthenticated).isTrue();
@@ -48,7 +55,10 @@ public class SecurityUtilsUnitTest {
 
     @Test
     public void testIsCurrentUserInRole() {
-        HttpRequest request = HttpRequest.GET("/").setAttribute(HttpAttributes.PRINCIPAL, Authentication.build("user", Collections.singletonMap("roles", Collections.singletonList(AuthoritiesConstants.USER))));
+        HttpRequest request = HttpRequest.GET("/").setAttribute(
+            HttpAttributes.PRINCIPAL,
+            Authentication.build("user", List.of(AuthoritiesConstants.USER))
+        );
 
         ServerRequestContext.with(request, () -> {
             assertThat(SecurityUtils.isCurrentUserInRole(AuthoritiesConstants.USER)).isTrue();
@@ -56,4 +66,47 @@ public class SecurityUtilsUnitTest {
         });
     }
 
+<%_ if (authenticationTypeOauth2) { _%>
+
+    @Test
+    public void testExtractAuthorityFromClaims() {
+        Map<String, Object> claims = Map.of("groups", List.of(AuthoritiesConstants.ADMIN, AuthoritiesConstants.USER));
+
+        assertThat(SecurityUtils.extractAuthorityFromClaims(claims)).containsExactly(AuthoritiesConstants.ADMIN, AuthoritiesConstants.USER);
+    }
+
+    @Test
+    public void testExtractAuthorityFromClaims_Roles() {
+        Map<String, Object> claims = Map.of("roles", List.of(AuthoritiesConstants.USER, "offline_access", "uma_authorization"));
+
+        assertThat(SecurityUtils.extractAuthorityFromClaims(claims)).containsExactly(AuthoritiesConstants.USER);
+    }
+
+    @Test
+    public void testExtractAuthorityFromClaims_NamespacedRoles() {
+        Map<String, Object> claims = Map.of(
+            SecurityUtils.CLAIMS_NAMESPACE + "roles",
+            List.of(AuthoritiesConstants.ADMIN, AuthoritiesConstants.USER)
+        );
+
+        assertThat(SecurityUtils.extractAuthorityFromClaims(claims)).containsExactly(AuthoritiesConstants.ADMIN, AuthoritiesConstants.USER);
+    }
+
+    @Test
+    public void testExtractAuthorityFromClaims_GroupsFirst() {
+        Map<String, Object> claims = Map.of(
+            "groups",
+            List.of("Everyone", AuthoritiesConstants.USER),
+            "roles",
+            List.of(AuthoritiesConstants.ADMIN)
+        );
+
+        assertThat(SecurityUtils.extractAuthorityFromClaims(claims)).containsExactly(AuthoritiesConstants.USER);
+    }
+
+    @Test
+    public void testExtractAuthorityFromClaims_None() {
+        assertThat(SecurityUtils.extractAuthorityFromClaims(Map.of("sub", "user"))).isEmpty();
+    }
+<%_ } _%>
 }

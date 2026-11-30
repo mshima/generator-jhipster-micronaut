@@ -1,0 +1,49 @@
+package <%=packageName%>.config;
+
+import io.micronaut.context.annotation.Requires;
+import io.micronaut.context.annotation.Value;
+import io.micronaut.context.env.Environment;
+import io.micronaut.context.event.BeanCreatedEvent;
+import io.micronaut.context.event.BeanCreatedEventListener;
+import io.micronaut.discovery.eureka.EurekaConfiguration;
+import io.micronaut.discovery.eureka.client.v2.InstanceInfo;
+import jakarta.inject.Singleton;
+
+/**
+ * Registers in Eureka the health check and status page URLs of the management endpoints
+ * ({@code endpoints.all.path}), instead of Micronaut's default {@code /health} for both.
+ * <p>
+ * They are built from the home page URL the registration resolved (its host, or its IP address with
+ * {@code eureka.client.registration.prefer-ip-address}, and its port). A URL set by
+ * {@code eureka.client.registration.health-check-url} or {@code status-page-url} is kept.
+ */
+@Singleton
+@Requires(classes = EurekaConfiguration.class)
+public class EurekaRegistrationUrls implements BeanCreatedEventListener<EurekaConfiguration.EurekaRegistrationConfiguration> {
+
+    private static final String PREFIX = "eureka.client.registration.";
+
+    private final Environment environment;
+    private final String managementPath;
+
+    public EurekaRegistrationUrls(Environment environment, @Value("${endpoints.all.path:/}") String managementPath) {
+        this.environment = environment;
+        String path = managementPath.startsWith("/") ? managementPath : "/" + managementPath;
+        this.managementPath = path.endsWith("/") ? path : path + "/";
+    }
+
+    @Override
+    public EurekaConfiguration.EurekaRegistrationConfiguration onCreated(
+        BeanCreatedEvent<EurekaConfiguration.EurekaRegistrationConfiguration> event
+    ) {
+        InstanceInfo instanceInfo = event.getBean().getInstanceInfo();
+        String baseUrl = instanceInfo.getHomePageUrl().replaceAll("/+$", "") + managementPath;
+        if (!environment.containsProperty(PREFIX + "health-check-url")) {
+            instanceInfo.setHealthCheckUrl(baseUrl + "health");
+        }
+        if (!environment.containsProperty(PREFIX + "status-page-url")) {
+            instanceInfo.setStatusPageUrl(baseUrl + "info");
+        }
+        return event.getBean();
+    }
+}

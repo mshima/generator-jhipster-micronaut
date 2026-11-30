@@ -44,7 +44,7 @@ public class PublicUserResource {
     @ExecuteOn(TaskExecutors.IO)
     public HttpResponse<List<<%= user.dtoClass %>>> getAllUsers(HttpRequest request, Pageable pageable) {
         log.debug("REST request to get Users: {}", pageable);
-        SortValidator.checkSortable(User.class, pageable.getSort(), "user");
+        pageable = SortValidator.checkSortable(User.class, pageable, "user");
         final Page<<%= user.dtoClass %>> page = userService.getAllPublicUsers(pageable);
         return HttpResponse.ok(page.getContent()).headers(headers ->
             PaginationUtil.generatePaginationHttpHeaders(headers, hostResolver.resolve(request), request, page)
