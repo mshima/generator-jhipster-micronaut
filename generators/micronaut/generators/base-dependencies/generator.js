@@ -165,6 +165,11 @@ export default class extends BaseApplicationGenerator {
             ],
           },
           {
+            // The CSRF check of the requests with the cookie of the login, which a microservice has not
+            condition: application.authenticationTypeOauth2 && !application.applicationTypeMicroservice,
+            dependencies: [{ groupId: 'io.micronaut.security', artifactId: 'micronaut-security-csrf' }],
+          },
+          {
             condition: application.serviceDiscoveryType === 'eureka' || application.serviceDiscoveryType === 'consul',
             dependencies: [{ groupId: 'io.micronaut.discovery', artifactId: 'micronaut-discovery-client' }],
           },

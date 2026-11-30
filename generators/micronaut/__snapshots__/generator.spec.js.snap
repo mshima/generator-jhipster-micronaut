@@ -431,6 +431,9 @@ exports[`SubGenerator server of micronaut JHipster blueprint > run > should succ
   "src/test/java/com/mycompany/myapp/security/DomainUserDetailsServiceIT.java": {
     "stateCleared": "modified",
   },
+  "src/test/java/com/mycompany/myapp/security/ManagementEndpointSensitivityIT.java": {
+    "stateCleared": "modified",
+  },
   "src/test/java/com/mycompany/myapp/security/PathSecurityRuleIT.java": {
     "stateCleared": "modified",
   },
@@ -970,6 +973,9 @@ exports[`SubGenerator server of micronaut JHipster blueprint > with gradle build
   "src/test/java/com/mycompany/myapp/security/DomainUserDetailsServiceIT.java": {
     "stateCleared": "modified",
   },
+  "src/test/java/com/mycompany/myapp/security/ManagementEndpointSensitivityIT.java": {
+    "stateCleared": "modified",
+  },
   "src/test/java/com/mycompany/myapp/security/PathSecurityRuleIT.java": {
     "stateCleared": "modified",
   },
@@ -1471,6 +1477,9 @@ exports[`SubGenerator server of micronaut JHipster blueprint > with maven build 
     "stateCleared": "modified",
   },
   "src/test/java/com/mycompany/myapp/security/DomainUserDetailsServiceIT.java": {
+    "stateCleared": "modified",
+  },
+  "src/test/java/com/mycompany/myapp/security/ManagementEndpointSensitivityIT.java": {
     "stateCleared": "modified",
   },
   "src/test/java/com/mycompany/myapp/security/PathSecurityRuleIT.java": {
@@ -2007,6 +2016,9 @@ exports[`SubGenerator server of micronaut JHipster blueprint > with some entitie
     "stateCleared": "modified",
   },
   "src/test/java/com/mycompany/myapp/security/DomainUserDetailsServiceIT.java": {
+    "stateCleared": "modified",
+  },
+  "src/test/java/com/mycompany/myapp/security/ManagementEndpointSensitivityIT.java": {
     "stateCleared": "modified",
   },
   "src/test/java/com/mycompany/myapp/security/PathSecurityRuleIT.java": {

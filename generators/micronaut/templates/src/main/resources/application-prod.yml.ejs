@@ -130,16 +130,11 @@ micronaut:
   security:
     token:
       jwt:
-        generator:
-          access-token:
-            expiration: 86400
         signatures:
           secret:
             generator:
               # As this is the PRODUCTION configuration, you must securely supply the application with a secret.
               secret: ${jhipster.security.authentication.jwt.base64-secret:<%= jwtSecretKey %>}
-              base64: true
-              jws-algorithm: HS512
 <%_ } _%>
 
 # ===================================================================

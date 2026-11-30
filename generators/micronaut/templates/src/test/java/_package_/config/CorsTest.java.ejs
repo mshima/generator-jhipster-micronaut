@@ -3,16 +3,20 @@ package <%= packageName %>.config;
 import static <%= packageName %>.security.TestAuthenticationFetcher.asUser;
 import static <%= packageName %>.test.util.TestUtil.exchange;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 <%_ if (cacheProvider === 'redis') { _%>
 import <%= packageName %>.RedisTestContainerExtension;
 <%_ } _%>
+import <%= packageName %>.util.JHipsterProperties;
+import io.micronaut.context.exceptions.ConfigurationException;
 import io.micronaut.http.HttpHeaders;
 import io.micronaut.http.HttpRequest;
 import io.micronaut.http.HttpResponse;
 import io.micronaut.http.HttpStatus;
 import io.micronaut.http.MutableHttpRequest;
 import io.micronaut.http.client.annotation.Client;
+import io.micronaut.http.server.util.HttpHostResolver;
 import io.micronaut.runtime.server.EmbeddedServer;
 import io.micronaut.rxjava3.http.client.Rx3HttpClient;
 import io.micronaut.test.extensions.junit5.annotation.MicronautTest;
@@ -48,6 +52,12 @@ public class CorsTest implements TestPropertyProvider {
 
     @Inject
     EmbeddedServer server;
+
+    @Inject
+    HttpHostResolver hostResolver;
+
+    @Inject
+    JHipsterProperties jHipsterProperties;
 
     @Override
     public Map<String, String> getProperties() {
@@ -180,6 +190,37 @@ public class CorsTest implements TestPropertyProvider {
         assertThat(response.status().getCode()).isEqualTo(HttpStatus.OK.getCode());
         assertNoCorsHeader(response);
         assertThat(response.header(HttpHeaders.VARY)).isEqualTo(VARY);
+    }
+
+    @Test
+    public void requestOfAnotherOriginForwardedAsTheApplicationIsRefused() {
+        HttpResponse<?> response = exchange(
+            client,
+            asUser(HttpRequest.GET("/api/test-cors"))
+                .header(HttpHeaders.ORIGIN, REFUSED_ORIGIN)
+                .header("X-Forwarded-Host", "other.domain.com")
+                .header("X-Forwarded-Proto", "http")
+                .header("Forwarded", "host=other.domain.com;proto=http")
+        );
+
+        assertThat(response.status().getCode()).isEqualTo(HttpStatus.FORBIDDEN.getCode());
+        assertNoCorsHeader(response);
+    }
+
+    @Test
+    public void anyOriginWithCredentialsIsRefused() {
+        JHipsterProperties.Cors cors = new JHipsterProperties.Cors();
+        cors.setAllowedOrigins(List.of("*"));
+        cors.setAllowCredentials(true);
+        JHipsterProperties.Cors configured = jHipsterProperties.getCors();
+        jHipsterProperties.setCors(cors);
+        try {
+            assertThatThrownBy(() -> new CorsFilter(jHipsterProperties, hostResolver))
+                .isInstanceOf(ConfigurationException.class)
+                .hasMessageContaining("jhipster.cors.allowed-origins");
+        } finally {
+            jHipsterProperties.setCors(configured);
+        }
     }
 
     static MutableHttpRequest<?> preflight(String path, String origin, String method, String headers) {

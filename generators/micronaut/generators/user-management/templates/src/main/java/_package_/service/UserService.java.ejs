@@ -14,7 +14,6 @@ import <%= packageName %>.service.util.RandomUtil;
 import <%= packageName %>.security.PasswordEncoder;
 <%_ if (usesCache) { _%>
 import io.micronaut.cache.CacheManager;
-import io.micronaut.cache.interceptor.ParametersKey;
 <%_ } _%>
 import io.micronaut.data.model.Page;
 import io.micronaut.data.model.Pageable;
@@ -296,7 +295,7 @@ public class UserService {
 
     @ReadOnly
     public Optional<User> getUserWithAuthoritiesByLogin(String login) {
-        return userRepository.findOneByLogin(login);
+        return userRepository.findOneWithAuthoritiesByLogin(login);
     }
 
     @ReadOnly
@@ -330,10 +329,6 @@ public class UserService {
 
     private void clearUserCaches(User user) {
         Objects.requireNonNull(cacheManager.getCache(UserRepository.USERS_CACHE)).invalidate(user.getLogin());
-        Objects.requireNonNull(cacheManager.getCache(UserRepository.USERS_CACHE)).invalidate(user.getEmail());
-        Objects.requireNonNull(cacheManager.getCache(UserRepository.USERS_CACHE)).invalidate(
-            new ParametersKey(user.getLogin(), user.getEmail())
-        );
     }
 <%_ } _%>
 

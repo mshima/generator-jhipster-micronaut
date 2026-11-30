@@ -627,6 +627,25 @@ public class UserResourceIT {
     }
 
     @Test
+    public void getAllUsersWithPaginationIgnoresForwardedHeaders() throws Exception {
+        String url = "http://localhost:" + server.getPort() + "/api/admin/users?sort=id%2Cdesc";
+
+        HttpResponse<List<User>> response = exchange(
+            client,
+            HttpRequest.GET("/api/admin/users?sort=id,desc&page=0&size=1")
+                .header("X-Forwarded-Host", "other.domain.com")
+                .header("X-Forwarded-Proto", "https")
+                .header("Forwarded", "host=other.domain.com;proto=https"),
+            Argument.listOf(User.class)
+        );
+
+        assertThat(response.status().getCode()).isEqualTo(HttpStatus.OK.getCode());
+        assertThat(response.header(HttpHeaders.LINK))
+            .contains("<" + url + "&page=0&size=1>; rel=\"first\"")
+            .doesNotContain("other.domain.com");
+    }
+
+    @Test
     public void getAllUsersSortedByAPropertyThatIsNotSortable() throws Exception {
         for (String sort : List.of("password", "resetKey,desc", "authorities", "nothing")) {
             HttpResponse<?> response = exchange(client, HttpRequest.GET("/api/admin/users?sort=" + sort));

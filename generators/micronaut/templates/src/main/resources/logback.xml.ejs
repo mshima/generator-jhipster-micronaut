@@ -61,6 +61,10 @@
     <logger name="org.hibernate" level="WARN"/>
     <logger name="org.hibernate.ejb.HibernatePersistence" level="OFF"/>
     <logger name="io.micronaut" level="WARN"/>
+<%_ if (authenticationTypeOauth2 && !applicationTypeMicroservice) { _%>
+    <!-- Its warning of an invalid CSRF token holds the token -->
+    <logger name="io.micronaut.security.csrf.validator.RepositoryCsrfTokenValidator" level="ERROR"/>
+<%_ } _%>
     <logger name="org.thymeleaf" level="WARN"/>
     <logger name="org.xnio" level="WARN"/>
     <logger name="springfox" level="WARN"/>

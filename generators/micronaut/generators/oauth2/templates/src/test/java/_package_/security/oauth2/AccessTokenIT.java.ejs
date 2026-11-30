@@ -47,9 +47,6 @@ import org.junit.jupiter.api.Test;
 @MicronautTest
 @Property(name = "micronaut.security.token.jwt.signatures.secret.access-token-it.secret", value = AccessTokenIT.SECRET)
 @Property(name = "access-token-it.principal", value = "true")
-<%_ if (!applicationTypeMicroservice) { _%>
-@Property(name = "micronaut.security.token.jwt.signatures.secret.generator.secret", value = AccessTokenIT.SECRET)
-<%_ } _%>
 public class AccessTokenIT {
 
     static final String SECRET = "a-secret-of-the-tests-signing-the-access-tokens-of-the-identity-provider";

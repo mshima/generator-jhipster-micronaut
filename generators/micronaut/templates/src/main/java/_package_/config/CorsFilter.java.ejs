@@ -2,6 +2,7 @@ package <%= packageName %>.config;
 
 import <%= packageName %>.util.JHipsterProperties;
 import io.micronaut.context.annotation.Replaces;
+import io.micronaut.context.exceptions.ConfigurationException;
 import io.micronaut.core.annotation.Nullable;
 import io.micronaut.core.order.Ordered;
 import io.micronaut.core.util.AntPathMatcher;
@@ -74,6 +75,13 @@ public class CorsFilter implements Ordered {
         this.exposedHeaders = String.join(", ", values(cors.getExposedHeaders()));
         this.allowCredentials = cors.isAllowCredentials();
         this.maxAge = cors.getMaxAge();
+        if (allowCredentials && allowedOrigins.contains(ANY)) {
+            // Any site could read the answers of the credentials of a user
+            throw new ConfigurationException(
+                "When jhipster.cors.allow-credentials is true, jhipster.cors.allowed-origins cannot contain \"*\": " +
+                    "list the origins, or use jhipster.cors.allowed-origin-patterns"
+            );
+        }
     }
 
     @Override

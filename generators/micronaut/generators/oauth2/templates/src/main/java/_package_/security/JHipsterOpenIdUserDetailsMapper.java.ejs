@@ -51,14 +51,15 @@ public class JHipsterOpenIdUserDetailsMapper extends DefaultOpenIdAuthentication
             parsedJwt = JWTParser.parse(tokenResponse.getAccessToken());
             roles.addAll(SecurityUtils.extractAuthorityFromClaims(parsedJwt.getJWTClaimsSet().getClaims()));
         } catch (Exception e) {
-            LOG.error("JWT Parse exception processing access token: {}", tokenResponse.getAccessToken());
+            // An access token that is not a JWT has no roles: its value is not logged
+            LOG.debug("The access token is not a JWT: {}", e.getMessage());
         }
 
         try {
             parsedJwt = JWTParser.parse(tokenResponse.getIdToken());
             roles.addAll(SecurityUtils.extractAuthorityFromClaims(parsedJwt.getJWTClaimsSet().getClaims()));
         } catch (Exception e) {
-            LOG.error("JWT Parse exception processing id token: {}", tokenResponse.getIdToken());
+            LOG.warn("The id token could not be read: {}", e.getMessage());
         }
 
         return roles;

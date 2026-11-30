@@ -78,6 +78,22 @@ public class PathSecurityRuleIT {
         }
     }
 
+    @Test
+    public void forwardedHeadersAreIgnored() {
+        HttpResponse<?> response = exchange(
+            client,
+            HttpRequest.GET("/api/path-security-test")
+                .header("X-Forwarded-Host", "other.domain.com")
+                .header("X-Forwarded-Proto", "https")
+                .header("Forwarded", "host=other.domain.com;proto=https")
+        );
+
+        assertThat(response.status().getCode()).isEqualTo(HttpStatus.UNAUTHORIZED.getCode());
+        assertThat(response.header(HttpHeaders.WWW_AUTHENTICATE)).isEqualTo(
+            "Bearer resource_metadata=\"http://localhost:" + server.getPort() + "/.well-known/oauth-protected-resource\""
+        );
+    }
+
 <%_ if (authenticationTypeJwt || authenticationTypeOauth2) { _%>
     @Test
     public void invalidTokenIsUnauthorized() {

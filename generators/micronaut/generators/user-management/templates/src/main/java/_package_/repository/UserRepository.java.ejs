@@ -6,6 +6,7 @@ import <%= packageName %>.domain.User;
 import io.micronaut.cache.annotation.Cacheable;
 <%_ } _%>
 import io.micronaut.data.annotation.Id;
+import io.micronaut.data.annotation.Query;
 import io.micronaut.data.annotation.Repository;
 import io.micronaut.data.jpa.annotation.EntityGraph;
 import io.micronaut.data.jpa.repository.JpaRepository;
@@ -38,22 +39,22 @@ public interface UserRepository extends JpaRepository<User, <%= user.primaryKey.
     public Optional<User> findOneById(<%= user.primaryKey.type %> id);
 
     @EntityGraph(attributePaths = "authorities")
-<%_ if (usesCache) { _%>
-    @Cacheable(cacheNames = USERS_CACHE)
-<%_ } _%>
     public Optional<User> findOneByLogin(String login);
 
-    @EntityGraph(attributePaths = "authorities")
+<%_ if (usesCache) { _%>
+    // Cached for the reads only: an entity of the cache is not changed nor deleted
+<%_ } _%>
+    @Query("select u from User u left join fetch u.authorities where u.login = :login")
 <%_ if (usesCache) { _%>
     @Cacheable(cacheNames = USERS_CACHE)
 <%_ } _%>
-    public Optional<User> findOneByEmail(String email);
+    public Optional<User> findOneWithAuthoritiesByLogin(String login);
 
-    @EntityGraph(attributePaths = "authorities")
 <%_ if (usesCache) { _%>
-    @Cacheable(cacheNames = USERS_CACHE)
+    // Not cached: the cache of the users is keyed by login, and a login may look like an email
 <%_ } _%>
-    public Optional<User> findOneByLoginIgnoreCaseOrEmail(String login, String email);
+    @EntityGraph(attributePaths = "authorities")
+    public Optional<User> findOneByEmail(String email);
 
     public Page<User> findByLoginNotEqual(String login, Pageable pageable);
 

@@ -1,0 +1,43 @@
+package <%= packageName %>.security;
+
+import io.micronaut.context.event.BeanCreatedEvent;
+import io.micronaut.context.event.BeanCreatedEventListener;
+import io.micronaut.http.HttpRequest;
+import io.micronaut.security.csrf.validator.CsrfTokenValidator;
+import io.micronaut.security.token.cookie.AccessTokenCookieConfiguration;
+import jakarta.inject.Singleton;
+
+/**
+ * Decorates the CSRF validator of the module (micronaut-security-csrf): a request without the cookie of the login is
+ * valid, the token of a request with it is validated by the validator of the module.
+ *
+ * @see LoginCookieCsrfTokenResolver
+ */
+@Singleton
+public class LoginCookieCsrfTokenValidator implements BeanCreatedEventListener<CsrfTokenValidator<HttpRequest<?>>> {
+
+    private final AccessTokenCookieConfiguration cookieConfiguration;
+
+    public LoginCookieCsrfTokenValidator(AccessTokenCookieConfiguration cookieConfiguration) {
+        this.cookieConfiguration = cookieConfiguration;
+    }
+
+    @Override
+    public CsrfTokenValidator<HttpRequest<?>> onCreated(BeanCreatedEvent<CsrfTokenValidator<HttpRequest<?>>> event) {
+        CsrfTokenValidator<HttpRequest<?>> validator = event.getBean();
+        return new CsrfTokenValidator<>() {
+            @Override
+            public boolean validateCsrfToken(HttpRequest<?> request, String token) {
+                if (!LoginCookieCsrfTokenResolver.hasLoginCookie(request, cookieConfiguration)) {
+                    return true;
+                }
+                return validator.validateCsrfToken(request, token);
+            }
+
+            @Override
+            public int getOrder() {
+                return validator.getOrder();
+            }
+        };
+    }
+}

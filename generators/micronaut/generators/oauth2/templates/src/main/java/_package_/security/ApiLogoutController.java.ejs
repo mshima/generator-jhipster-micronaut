@@ -1,12 +1,15 @@
 package <%=packageName%>.security;
 
 import io.micronaut.context.BeanContext;
+import io.micronaut.http.HttpHeaders;
 import io.micronaut.http.HttpRequest;
 import io.micronaut.http.HttpResponse;
+import io.micronaut.http.MutableHttpResponse;
 import io.micronaut.http.annotation.Controller;
 import io.micronaut.http.annotation.Post;
 import io.micronaut.inject.qualifiers.Qualifiers;
 import io.micronaut.security.authentication.Authentication;
+import io.micronaut.security.handlers.LogoutHandler;
 import io.micronaut.security.oauth2.ProviderResolver;
 import io.micronaut.security.oauth2.endpoint.endsession.request.EndSessionEndpoint;
 import org.slf4j.Logger;
@@ -19,14 +22,21 @@ public class ApiLogoutController {
     private static final Logger LOG = LoggerFactory.getLogger(ApiLogoutController.class);
     private final ProviderResolver providerResolver;
     private final BeanContext beanContext;
+    private final LogoutHandler<HttpRequest<?>, MutableHttpResponse<?>> logoutHandler;
 
     /**
      * @param providerResolver The provider resolver
      * @param beanContext The bean context
+     * @param logoutHandler The logout handler of the cookie of the login, which expires it
      */
-    public ApiLogoutController(ProviderResolver providerResolver, BeanContext beanContext) {
+    public ApiLogoutController(
+        ProviderResolver providerResolver,
+        BeanContext beanContext,
+        LogoutHandler<HttpRequest<?>, MutableHttpResponse<?>> logoutHandler
+    ) {
         this.providerResolver = providerResolver;
         this.beanContext = beanContext;
+        this.logoutHandler = logoutHandler;
     }
     /**
      *
@@ -35,7 +45,7 @@ public class ApiLogoutController {
      * @return {@link Logout} POJO encapsulating logout url
      */
     @Post("/logout")
-    public HttpResponse<Logout> logout(HttpRequest request, Authentication authentication) {
+    public HttpResponse<Logout> logout(HttpRequest<?> request, Authentication authentication) {
         if (LOG.isTraceEnabled()) {
             LOG.trace("Received /api/logout request for user [{}]", authentication.getName());
         }
@@ -51,6 +61,13 @@ public class ApiLogoutController {
         }
         Logout logout = new Logout();
         logout.setLogoutUrl(logutUrl.get());
-        return HttpResponse.ok(logout);
+        MutableHttpResponse<Logout> response = HttpResponse.ok(logout);
+        // The cookie of the login expires, as the built-in logout does it
+        logoutHandler
+            .logout(request)
+            .getHeaders()
+            .getAll(HttpHeaders.SET_COOKIE)
+            .forEach(cookie -> response.header(HttpHeaders.SET_COOKIE, cookie));
+        return response;
     }
 }

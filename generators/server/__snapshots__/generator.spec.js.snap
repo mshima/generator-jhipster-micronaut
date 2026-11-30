@@ -431,6 +431,9 @@ exports[`SubGenerator server of micronaut JHipster blueprint > run > should succ
   "src/test/java/com/mycompany/myapp/security/DomainUserDetailsServiceIT.java": {
     "stateCleared": "modified",
   },
+  "src/test/java/com/mycompany/myapp/security/ManagementEndpointSensitivityIT.java": {
+    "stateCleared": "modified",
+  },
   "src/test/java/com/mycompany/myapp/security/PathSecurityRuleIT.java": {
     "stateCleared": "modified",
   },

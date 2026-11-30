@@ -1,0 +1,232 @@
+package <%= packageName %>.security;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static <%= packageName %>.test.util.TestUtil.exchange;
+
+import com.nimbusds.jose.JWSAlgorithm;
+import com.nimbusds.jose.JWSHeader;
+import com.nimbusds.jose.crypto.MACSigner;
+import com.nimbusds.jwt.JWTClaimsSet;
+import com.nimbusds.jwt.SignedJWT;
+import io.micronaut.context.annotation.Property;
+import io.micronaut.context.annotation.Replaces;
+import io.micronaut.context.annotation.Requires;
+import io.micronaut.context.annotation.Value;
+import io.micronaut.http.HttpHeaders;
+import io.micronaut.http.HttpMethod;
+import io.micronaut.http.HttpRequest;
+import io.micronaut.http.HttpResponse;
+import io.micronaut.http.HttpStatus;
+import io.micronaut.http.MediaType;
+import io.micronaut.http.MutableHttpRequest;
+import io.micronaut.http.annotation.Body;
+import io.micronaut.http.annotation.Controller;
+import io.micronaut.http.annotation.Delete;
+import io.micronaut.http.annotation.Patch;
+import io.micronaut.http.annotation.Post;
+import io.micronaut.http.annotation.Put;
+import io.micronaut.http.client.annotation.Client;
+import io.micronaut.http.cookie.Cookie;
+import io.micronaut.rxjava3.http.client.Rx3HttpClient;
+import io.micronaut.security.authentication.Authentication;
+import io.micronaut.security.csrf.generator.CsrfTokenGenerator;
+import io.micronaut.security.oauth2.ProviderResolver;
+import io.micronaut.security.oauth2.endpoint.endsession.request.EndSessionEndpoint;
+import io.micronaut.security.token.generator.TokenGenerator;
+import io.micronaut.test.extensions.junit5.annotation.MicronautTest;
+import jakarta.inject.Inject;
+import jakarta.inject.Named;
+import jakarta.inject.Singleton;
+import java.util.Date;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import org.junit.jupiter.api.Test;
+
+/**
+ * Integration tests of the cookie of the login: the CSRF check of the requests that carry it, and the logout that
+ * expires it.
+ */
+@MicronautTest
+@Property(name = "spec.name", value = "LoginCookieIT")
+@Property(name = "micronaut.security.token.jwt.signatures.secret.login-cookie-it.secret", value = LoginCookieIT.SECRET)
+public class LoginCookieIT {
+
+    static final String SECRET = "a-secret-of-the-tests-signing-the-access-tokens-of-the-identity-provider";
+
+    private static final List<HttpMethod> METHODS = List.of(HttpMethod.POST, HttpMethod.PUT, HttpMethod.PATCH, HttpMethod.DELETE);
+
+    @Inject
+    @Client("/")
+    Rx3HttpClient client;
+
+    @Inject
+    TokenGenerator tokenGenerator;
+
+    @Inject
+    CsrfTokenGenerator<HttpRequest<?>> csrfTokenGenerator;
+
+    @Value("${micronaut.security.oauth2.clients.oidc.openid.issuer}")
+    String issuer;
+
+    /**
+     * The token of the cookie of the login.
+     */
+    private String loginCookie() {
+        return tokenGenerator
+            .generateToken(Authentication.build("admin", List.of(AuthoritiesConstants.USER), Map.of("preferred_username", "admin")), 60)
+            .orElseThrow();
+    }
+
+    /**
+     * An access token of the identity provider, signed by a secret of the tests in place of its keys.
+     */
+    private static String accessToken(String issuer) throws Exception {
+        JWTClaimsSet claims = new JWTClaimsSet.Builder()
+            .issuer(issuer)
+            .audience("account")
+            .subject("4c973896-5761-41fc-8217-07c5d13a004b")
+            .claim("preferred_username", "admin")
+            .claim("roles", List.of(AuthoritiesConstants.USER))
+            .expirationTime(new Date(System.currentTimeMillis() + 60_000))
+            .build();
+        SignedJWT jwt = new SignedJWT(new JWSHeader(JWSAlgorithm.HS256), claims);
+        jwt.sign(new MACSigner(SECRET));
+        return jwt.serialize();
+    }
+
+    private static MutableHttpRequest<?> request(HttpMethod method) {
+        return HttpRequest.create(method, "/api/login-cookie-it")
+            .contentType(MediaType.APPLICATION_JSON_TYPE)
+            .body(Map.of("name", "value"));
+    }
+
+    @Test
+    public void withTheLoginCookieAndWithoutTheCsrfHeaderIsForbidden() {
+        String login = loginCookie();
+        for (HttpMethod method : METHODS) {
+            HttpResponse<?> response = exchange(client, request(method).cookie(Cookie.of("JWT", login)));
+
+            assertThat(response.status().getCode()).as(method.name()).isEqualTo(HttpStatus.FORBIDDEN.getCode());
+        }
+    }
+
+    @Test
+    public void withTheLoginCookieAndAWrongCsrfHeaderIsForbidden() {
+        String login = loginCookie();
+        String csrf = csrfTokenGenerator.generateCsrfToken(HttpRequest.GET("/"));
+        String other = csrfTokenGenerator.generateCsrfToken(HttpRequest.GET("/"));
+        for (HttpMethod method : METHODS) {
+            HttpResponse<?> response = exchange(
+                client,
+                request(method).cookie(Cookie.of("JWT", login)).cookie(Cookie.of("XSRF-TOKEN", csrf)).header("X-XSRF-TOKEN", other)
+            );
+
+            assertThat(response.status().getCode()).as(method.name()).isEqualTo(HttpStatus.FORBIDDEN.getCode());
+        }
+    }
+
+    @Test
+    public void withTheLoginCookieAndTheCsrfHeaderPasses() {
+        String login = loginCookie();
+        String csrf = csrfTokenGenerator.generateCsrfToken(HttpRequest.GET("/"));
+        for (HttpMethod method : METHODS) {
+            HttpResponse<?> response = exchange(
+                client,
+                request(method).cookie(Cookie.of("JWT", login)).cookie(Cookie.of("XSRF-TOKEN", csrf)).header("X-XSRF-TOKEN", csrf)
+            );
+
+            assertThat(response.status().getCode()).as(method.name()).isEqualTo(HttpStatus.OK.getCode());
+        }
+    }
+
+    @Test
+    public void withABearerTokenAndWithoutTheLoginCookieIsNotChecked() throws Exception {
+        String token = accessToken(issuer);
+        for (HttpMethod method : METHODS) {
+            HttpResponse<?> response = exchange(client, request(method).bearerAuth(token));
+
+            assertThat(response.status().getCode()).as(method.name()).isEqualTo(HttpStatus.OK.getCode());
+        }
+    }
+
+    @Test
+    public void anonymousIsUnauthorized() {
+        for (HttpMethod method : METHODS) {
+            HttpResponse<?> response = exchange(client, request(method));
+
+            assertThat(response.status().getCode()).as(method.name()).isEqualTo(HttpStatus.UNAUTHORIZED.getCode());
+        }
+    }
+
+    @Test
+    public void logoutExpiresTheLoginCookie() {
+        String csrf = csrfTokenGenerator.generateCsrfToken(HttpRequest.GET("/"));
+        HttpResponse<?> response = exchange(
+            client,
+            HttpRequest.POST("/api/logout", "")
+                .cookie(Cookie.of("JWT", loginCookie()))
+                .cookie(Cookie.of("XSRF-TOKEN", csrf))
+                .header("X-XSRF-TOKEN", csrf)
+        );
+
+        assertThat(response.status().getCode()).isEqualTo(HttpStatus.OK.getCode());
+        assertThat(response.getHeaders().getAll(HttpHeaders.SET_COOKIE)).anySatisfy(cookie ->
+            assertThat(cookie).startsWith("JWT=;").contains("Max-Age=0")
+        );
+    }
+
+    @Controller("/api/login-cookie-it")
+    @Requires(property = "spec.name", value = "LoginCookieIT")
+    static class LoginCookieTestController {
+
+        @Post
+        String post(@Body Map<String, String> body) {
+            return "ok";
+        }
+
+        @Put
+        String put(@Body Map<String, String> body) {
+            return "ok";
+        }
+
+        @Patch
+        String patch(@Body Map<String, String> body) {
+            return "ok";
+        }
+
+        @Delete
+        String delete(@Body Map<String, String> body) {
+            return "ok";
+        }
+    }
+
+    /**
+     * The provider of a login, without an identity provider in the tests.
+     */
+    @Singleton
+    @Replaces(ProviderResolver.class)
+    @Requires(property = "spec.name", value = "LoginCookieIT")
+    static class TestProviderResolver implements ProviderResolver {
+
+        @Override
+        public Optional<String> resolveProvider(Authentication authentication) {
+            return Optional.of("oidc");
+        }
+    }
+
+    /**
+     * The end of the session at the identity provider, without an identity provider in the tests.
+     */
+    @Singleton
+    @Named("oidc")
+    @Replaces(EndSessionEndpoint.class)
+    @Requires(property = "spec.name", value = "LoginCookieIT")
+    static class TestEndSessionEndpoint implements EndSessionEndpoint {
+
+        @Override
+        public String getUrl(HttpRequest<?> originating, Authentication authentication) {
+            return "http://localhost:9080/logout";
+        }
+    }
+}

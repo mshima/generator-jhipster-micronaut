@@ -16,6 +16,8 @@ import org.slf4j.LoggerFactory;
 
 import jakarta.validation.ConstraintViolation;
 import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -27,10 +29,17 @@ public class DatabaseAuthenticationProvider implements HttpRequestExecutorAuthen
     private final PasswordEncoder passwordEncoder;
     private final Validator validator;
 
+    /**
+     * The hash checked when there is no user to check the password of, so that the time of an answer does not tell
+     * whether the login exists.
+     */
+    private final String userNotFoundPassword;
+
     public DatabaseAuthenticationProvider(UserRepository userRepository, PasswordEncoder passwordEncoder, Validator validator) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.validator = validator;
+        this.userNotFoundPassword = passwordEncoder.encode("userNotFoundPassword");
     }
 
     @Override
@@ -47,15 +56,29 @@ public class DatabaseAuthenticationProvider implements HttpRequestExecutorAuthen
 
         Set<ConstraintViolation<LoginVM>> violations = validator.validate(loginAttempt);
         if (violations.size() == 0) {
-            return userRepository
-                .findOneByLoginIgnoreCaseOrEmail(loginAttempt.getUsername(), loginAttempt.getUsername().toLowerCase())
-                .filter(user -> passwordEncoder.matches(loginAttempt.getPassword(), user.getPassword()))
+            Optional<User> user = findUser(loginAttempt.getUsername());
+            if (user.isEmpty()) {
+                passwordEncoder.matches(loginAttempt.getPassword(), userNotFoundPassword);
+            }
+            return user
+                .filter(found -> passwordEncoder.matches(loginAttempt.getPassword(), found.getPassword()))
                 .map(this::createMicronautSecurityUser)
                 .orElse(new NotAuthenticatedResponse("Invalid username or password"));
         } else {
             log.debug("User validation failed with violations {}", violations);
             return new NotAuthenticatedResponse("Invalid username or password");
         }
+    }
+
+    /**
+     * The user of a login (from the cache of the users, which a change of a user clears), or of an email.
+     */
+    private Optional<User> findUser(String username) {
+        String lowercaseLogin = username.toLowerCase(Locale.ENGLISH);
+        if (lowercaseLogin.contains("@")) {
+            return userRepository.findOneByEmail(lowercaseLogin);
+        }
+        return userRepository.findOneWithAuthoritiesByLogin(lowercaseLogin);
     }
 
     private AuthenticationResponse createMicronautSecurityUser(User user) {

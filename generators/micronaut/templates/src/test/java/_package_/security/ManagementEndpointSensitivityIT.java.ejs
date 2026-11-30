@@ -1,0 +1,70 @@
+package <%= packageName %>.security;
+
+import static <%= packageName %>.test.util.TestUtil.exchange;
+import static org.assertj.core.api.Assertions.assertThat;
+
+import io.micronaut.context.annotation.Property;
+import io.micronaut.context.annotation.Replaces;
+import io.micronaut.context.annotation.Requires;
+import io.micronaut.core.annotation.Nullable;
+import io.micronaut.core.async.publisher.Publishers;
+import io.micronaut.http.HttpRequest;
+import io.micronaut.http.HttpResponse;
+import io.micronaut.http.HttpStatus;
+import io.micronaut.http.client.annotation.Client;
+import io.micronaut.rxjava3.http.client.Rx3HttpClient;
+import io.micronaut.security.authentication.Authentication;
+import io.micronaut.security.rules.SecurityRule;
+import io.micronaut.security.rules.SecurityRuleResult;
+import io.micronaut.test.extensions.junit5.annotation.MicronautTest;
+import jakarta.inject.Inject;
+import jakarta.inject.Singleton;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+import org.reactivestreams.Publisher;
+
+/**
+ * Integration tests of the sensitivity of the management endpoints, without the access rules by path
+ * ({@link PathSecurityRule}): only health, info and prometheus answer an anonymous request.
+ */
+@MicronautTest
+@Property(name = "spec.name", value = "ManagementEndpointSensitivityIT")
+public class ManagementEndpointSensitivityIT {
+
+    @Inject
+    @Client("/")
+    Rx3HttpClient client;
+
+    @Test
+    public void sensitiveEndpointIsRefusedToAnonymous() {
+        for (String path : List.of("/management/env", "/management/loggers")) {
+            HttpResponse<?> response = exchange(client, HttpRequest.GET(path));
+
+            assertThat(response.status().getCode()).as(path).isEqualTo(HttpStatus.UNAUTHORIZED.getCode());
+        }
+    }
+
+    @Test
+    public void notSensitiveEndpointAnswersAnonymous() {
+        for (String path : List.of("/management/health", "/management/info", "/management/prometheus")) {
+            HttpResponse<?> response = exchange(client, HttpRequest.GET(path));
+
+            // Answered, also when the application is not healthy (503)
+            assertThat(response.status().getCode()).as(path).isNotIn(HttpStatus.UNAUTHORIZED.getCode(), HttpStatus.FORBIDDEN.getCode());
+        }
+    }
+
+    /**
+     * The access rules by path, relaxed: every request is left to the other rules.
+     */
+    @Replaces(PathSecurityRule.class)
+    @Requires(property = "spec.name", value = "ManagementEndpointSensitivityIT")
+    @Singleton
+    static class RelaxedPathSecurityRule implements SecurityRule<HttpRequest<?>> {
+
+        @Override
+        public Publisher<SecurityRuleResult> check(HttpRequest<?> request, @Nullable Authentication authentication) {
+            return Publishers.just(SecurityRuleResult.UNKNOWN);
+        }
+    }
+}

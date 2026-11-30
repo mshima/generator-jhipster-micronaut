@@ -10,8 +10,13 @@ import org.junit.jupiter.api.extension.ExtendWith;
 <%_ } _%>
 import <%= packageName %>.<%= mainClass %>;
 import <%= packageName %>.domain.User;
+import <%= packageName %>.repository.AuthorityRepository;
 import <%= packageName %>.repository.UserRepository;
+import <%= packageName %>.security.AuthoritiesConstants;
 import <%= packageName %>.security.PasswordEncoder;
+import <%= packageName %>.service.UserService;
+import <%= packageName %>.service.dto.<%= user.adminUserDto %>;
+import <%= packageName %>.service.dto.PasswordChangeDTO;
 import <%= packageName %>.web.rest.errors.ErrorConstants;
 import <%= packageName %>.web.rest.vm.LoginVM;
 import io.micronaut.core.type.Argument;
@@ -45,6 +50,12 @@ public class UserJWTControllerIT {
 
     @Inject
     UserRepository userRepository;
+
+    @Inject
+    UserService userService;
+
+    @Inject
+    AuthorityRepository authorityRepository;
 
     @Inject
     @Client("/")
@@ -154,6 +165,78 @@ public class UserJWTControllerIT {
         assertThat(fieldErrors)
             .extracting(error -> error.get("objectName"))
             .containsOnly("loginVM");
+    }
+
+    @Test
+    public void testAuthorizeFailsWithThePasswordBeforeAChange() throws Exception {
+        User changed = newUser("user-jwt-controller-password-change");
+        String jwt = login(changed.getLogin(), "test").body().get("id_token");
+
+        HttpResponse<?> change = exchange(
+            client,
+            HttpRequest.POST("/api/account/change-password", new PasswordChangeDTO("test", "new-password")).bearerAuth(jwt)
+        );
+
+        assertThat(change.status().getCode()).isEqualTo(HttpStatus.OK.getCode());
+        assertThat(login(changed.getLogin(), "test").status().getCode()).isEqualTo(HttpStatus.UNAUTHORIZED.getCode());
+        assertThat(login(changed.getEmail(), "test").status().getCode()).isEqualTo(HttpStatus.UNAUTHORIZED.getCode());
+        assertThat(login(changed.getLogin(), "new-password").status().getCode()).isEqualTo(HttpStatus.OK.getCode());
+        userService.deleteUser(changed.getLogin());
+    }
+
+    @Test
+    public void testAuthorizeFailsWithThePasswordBeforeAReset() throws Exception {
+        User reset = newUser("user-jwt-controller-password-reset");
+        assertThat(login(reset.getLogin(), "test").status().getCode()).isEqualTo(HttpStatus.OK.getCode());
+
+        String resetKey = userService.requestPasswordReset(reset.getEmail()).orElseThrow().getResetKey();
+        userService.completePasswordReset("new-password", resetKey);
+
+        assertThat(login(reset.getLogin(), "test").status().getCode()).isEqualTo(HttpStatus.UNAUTHORIZED.getCode());
+        assertThat(login(reset.getLogin(), "new-password").status().getCode()).isEqualTo(HttpStatus.OK.getCode());
+        userService.deleteUser(reset.getLogin());
+    }
+
+    @Test
+    public void testAuthorizeFailsAfterADeactivation() throws Exception {
+        User deactivated = newUser("user-jwt-controller-deactivated");
+        assertThat(login(deactivated.getLogin(), "test").status().getCode()).isEqualTo(HttpStatus.OK.getCode());
+
+        <%= user.adminUserDto %> userDTO = new <%= user.adminUserDto %>(deactivated);
+        userDTO.setActivated(false);
+        userService.updateUser(userDTO);
+
+        assertThat(login(deactivated.getLogin(), "test").status().getCode()).isEqualTo(HttpStatus.UNAUTHORIZED.getCode());
+        userService.deleteUser(deactivated.getLogin());
+    }
+
+    @Test
+    public void testDeleteAfterALogin() throws Exception {
+        User deleted = newUser("user-jwt-controller-deleted");
+        authorityRepository.findById(AuthoritiesConstants.USER).ifPresent(deleted.getAuthorities()::add);
+        deleted = userRepository.saveAndFlush(deleted);
+        assertThat(login(deleted.getLogin(), "test").status().getCode()).isEqualTo(HttpStatus.OK.getCode());
+
+        userService.deleteUser(deleted.getLogin());
+
+        assertThat(userRepository.findById(deleted.getId())).isEmpty();
+        assertThat(login(deleted.getLogin(), "test").status().getCode()).isEqualTo(HttpStatus.UNAUTHORIZED.getCode());
+    }
+
+    private User newUser(String login) {
+        User newUser = new User();
+        newUser.setLogin(login);
+        newUser.setEmail(login + "@example.com");
+        newUser.setActivated(true);
+        newUser.setPassword(passwordEncoder.encode("test"));
+        return userRepository.saveAndFlush(newUser);
+    }
+
+    private HttpResponse<Map<String, String>> login(String username, String password) {
+        LoginVM login = new LoginVM();
+        login.setUsername(username);
+        login.setPassword(password);
+        return exchange(client, HttpRequest.POST("/api/authenticate", login), TOKEN);
     }
 
     @Test

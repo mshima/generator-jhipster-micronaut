@@ -1,0 +1,46 @@
+package <%= packageName %>.security;
+
+import io.micronaut.core.order.Ordered;
+import io.micronaut.http.HttpRequest;
+import io.micronaut.security.csrf.resolver.CsrfTokenResolver;
+import io.micronaut.security.token.cookie.AccessTokenCookieConfiguration;
+import jakarta.inject.Singleton;
+import java.util.Optional;
+
+/**
+ * The CSRF check (micronaut-security-csrf) is the one of a request that carries the cookie of the login: a request
+ * without it, anonymous or authenticated by a bearer token, is not asked for a CSRF token.
+ * <p>
+ * The filter of the module refuses a request where no resolver finds a token, before its validator: for a request
+ * without the cookie of the login, this resolver gives a token that {@link LoginCookieCsrfTokenValidator} accepts.
+ */
+@Singleton
+public class LoginCookieCsrfTokenResolver implements CsrfTokenResolver<HttpRequest<?>> {
+
+    /** The token of a request without the cookie of the login: the filter refuses an empty one. */
+    static final String WITHOUT_LOGIN_COOKIE = "without-login-cookie";
+
+    private final AccessTokenCookieConfiguration cookieConfiguration;
+
+    public LoginCookieCsrfTokenResolver(AccessTokenCookieConfiguration cookieConfiguration) {
+        this.cookieConfiguration = cookieConfiguration;
+    }
+
+    @Override
+    public Optional<String> resolveToken(HttpRequest<?> request) {
+        return hasLoginCookie(request, cookieConfiguration) ? Optional.empty() : Optional.of(WITHOUT_LOGIN_COOKIE);
+    }
+
+    @Override
+    public int getOrder() {
+        // After the resolvers of the module
+        return Ordered.LOWEST_PRECEDENCE;
+    }
+
+    /**
+     * Whether a request carries the cookie of the login.
+     */
+    static boolean hasLoginCookie(HttpRequest<?> request, AccessTokenCookieConfiguration cookieConfiguration) {
+        return request.getCookies().contains(cookieConfiguration.getCookieName());
+    }
+}

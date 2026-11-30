@@ -14,6 +14,12 @@ exports[`SubGenerator micronaut:oauth2 of micronaut JHipster blueprint > run > s
   "src/main/java/com/mycompany/myapp/security/JHipsterOpenIdUserDetailsMapper.java": {
     "stateCleared": "modified",
   },
+  "src/main/java/com/mycompany/myapp/security/LoginCookieCsrfTokenResolver.java": {
+    "stateCleared": "modified",
+  },
+  "src/main/java/com/mycompany/myapp/security/LoginCookieCsrfTokenValidator.java": {
+    "stateCleared": "modified",
+  },
   "src/main/java/com/mycompany/myapp/security/Logout.java": {
     "stateCleared": "modified",
   },
@@ -39,6 +45,9 @@ exports[`SubGenerator micronaut:oauth2 of micronaut JHipster blueprint > run > s
     "stateCleared": "modified",
   },
   "src/main/java/com/mycompany/myapp/web/rest/AuthInfoResource.java": {
+    "stateCleared": "modified",
+  },
+  "src/test/java/com/mycompany/myapp/security/LoginCookieIT.java": {
     "stateCleared": "modified",
   },
   "src/test/java/com/mycompany/myapp/security/oauth2/AccessTokenIT.java": {

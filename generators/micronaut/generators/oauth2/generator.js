@@ -41,6 +41,8 @@ export default class extends BaseApplicationGenerator {
                 'security/JHipsterEndSessionEndpoint.java',
                 'security/Logout.java',
                 'security/oauth2/CallbackStateFilter.java',
+                'security/LoginCookieCsrfTokenResolver.java',
+                'security/LoginCookieCsrfTokenValidator.java',
                 'web/rest/AccountResource.java',
                 'web/rest/AuthInfoResource.java',
               ],
@@ -49,6 +51,7 @@ export default class extends BaseApplicationGenerator {
               condition: ctx => ctx.generateAuthenticationApi,
               templates: [
                 'security/oauth2/CallbackStateFilterIT.java',
+                'security/LoginCookieIT.java',
                 'web/rest/AccountResourceIT.java',
                 'web/rest/AuthInfoResourceIT.java',
               ],

@@ -57,6 +57,13 @@ micronaut:
     port: 8080  
 
 jhipster:
+<%_ if (!(authenticationTypeOauth2 && applicationTypeMicroservice)) { _%>
+  security:
+    authentication:
+      jwt:
+        # The secret the tests sign their tokens with
+        base64-secret: <%= jwtSecretKey %>
+<%_ } _%>
 <%_ if (!skipClient) { _%>
   clientApp:
     name: '<%= locals.frontendAppName %>'

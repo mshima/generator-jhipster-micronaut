@@ -185,6 +185,7 @@ export const serverFiles = {
   serverJavaSecurityTest: [
     javaTestPackageTemplatesBlock({
       templates: [
+        'security/ManagementEndpointSensitivityIT.java',
         'security/PathSecurityRuleIT.java',
         'security/SecurityUtilsUnitTest.java',
         'security/SecurityHeaderFilterTest.java',

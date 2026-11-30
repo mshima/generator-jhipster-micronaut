@@ -1,6 +1,7 @@
 package <%= packageName %>.security.jwt;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.within;
 
 <%_ if (cacheProvider === 'redis') { _%>
 import <%= packageName %>.RedisTestContainerExtension;
@@ -8,6 +9,9 @@ import org.junit.jupiter.api.extension.ExtendWith;
 <%_ } _%>
 import <%= packageName %>.security.DatabaseAuthenticationProvider;
 import <%= packageName %>.web.rest.vm.LoginVM;
+import com.nimbusds.jwt.JWTClaimsSet;
+import com.nimbusds.jwt.PlainJWT;
+import com.nimbusds.jwt.SignedJWT;
 import io.micronaut.context.annotation.Property;
 import io.micronaut.context.annotation.Replaces;
 import io.micronaut.context.annotation.Requires;
@@ -30,6 +34,7 @@ import io.micronaut.test.extensions.junit5.annotation.MicronautTest;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
 import java.util.Collections;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
@@ -61,6 +66,35 @@ public class JWTFilterTest {
         String username = client.retrieve(HttpRequest.GET("/api/test").bearerAuth(jwt)).blockingFirst();
 
         assertThat(username).isEqualTo("test-user");
+    }
+
+    @Test
+    public void testJWTFilterTokenLastsADay() throws Exception {
+        LoginVM login = new LoginVM();
+        login.setUsername("test-user");
+        login.setPassword("test-password");
+
+        HttpResponse<Map<String, String>> response = client
+            .exchange(HttpRequest.POST("/api/authenticate", login), Argument.mapOf(String.class, String.class))
+            .blockingFirst();
+
+        JWTClaimsSet claims = SignedJWT.parse(response.body().get("id_token")).getJWTClaimsSet();
+        long lifetime = (claims.getExpirationTime().getTime() - claims.getIssueTime().getTime()) / 1000;
+        assertThat(lifetime).isCloseTo(86400L, within(5L));
+    }
+
+    @Test
+    public void testJWTFilterUnsignedToken() throws Exception {
+        String jwt = new PlainJWT(
+            new JWTClaimsSet.Builder().subject("test-user").claim("roles", List.of("ROLE_ADMIN")).build()
+        ).serialize();
+
+        HttpResponse<String> username = client
+            .exchange(HttpRequest.GET("/api/test").bearerAuth(jwt), String.class)
+            .onErrorReturn(t -> (HttpResponse<String>) ((HttpClientResponseException) t).getResponse())
+            .blockingFirst();
+
+        assertThat(username.code()).isEqualTo(HttpStatus.UNAUTHORIZED.getCode());
     }
 
     @Test
