@@ -350,13 +350,25 @@ exports[`SubGenerator client of micronaut JHipster blueprint > run > should succ
   "src/main/webapp/app/core/auth/user-route-access.service.ts": {
     "stateCleared": "modified",
   },
+  "src/main/webapp/app/core/interceptor/auth-expired.interceptor.spec.ts": {
+    "stateCleared": "modified",
+  },
   "src/main/webapp/app/core/interceptor/auth-expired.interceptor.ts": {
     "stateCleared": "modified",
   },
   "src/main/webapp/app/core/interceptor/auth.interceptor.ts": {
     "stateCleared": "modified",
   },
+  "src/main/webapp/app/core/interceptor/error-handler.interceptor.spec.ts": {
+    "stateCleared": "modified",
+  },
   "src/main/webapp/app/core/interceptor/error-handler.interceptor.ts": {
+    "stateCleared": "modified",
+  },
+  "src/main/webapp/app/core/interceptor/language.interceptor.spec.ts": {
+    "stateCleared": "modified",
+  },
+  "src/main/webapp/app/core/interceptor/language.interceptor.ts": {
     "stateCleared": "modified",
   },
   "src/main/webapp/app/core/interceptor/notification.interceptor.ts": {
@@ -390,12 +402,6 @@ exports[`SubGenerator client of micronaut JHipster blueprint > run > should succ
     "stateCleared": "modified",
   },
   "src/main/webapp/app/core/util/index.ts": {
-    "stateCleared": "modified",
-  },
-  "src/main/webapp/app/core/util/operators.spec.ts": {
-    "stateCleared": "modified",
-  },
-  "src/main/webapp/app/core/util/operators.ts": {
     "stateCleared": "modified",
   },
   "src/main/webapp/app/core/util/parse-links.service.spec.ts": {
@@ -719,6 +725,18 @@ exports[`SubGenerator client of micronaut JHipster blueprint > run > should succ
   "src/main/webapp/app/shared/form/select-options.directive.ts": {
     "stateCleared": "modified",
   },
+  "src/main/webapp/app/shared/form/server-error.spec.ts": {
+    "stateCleared": "modified",
+  },
+  "src/main/webapp/app/shared/form/server-error.ts": {
+    "stateCleared": "modified",
+  },
+  "src/main/webapp/app/shared/form/server-field-errors.spec.ts": {
+    "stateCleared": "modified",
+  },
+  "src/main/webapp/app/shared/form/server-field-errors.ts": {
+    "stateCleared": "modified",
+  },
   "src/main/webapp/app/shared/jhipster/admin.samples.ts": {
     "stateCleared": "modified",
   },
@@ -789,6 +807,9 @@ exports[`SubGenerator client of micronaut JHipster blueprint > run > should succ
     "stateCleared": "modified",
   },
   "src/main/webapp/app/shared/jhipster/pagination.ts": {
+    "stateCleared": "modified",
+  },
+  "src/main/webapp/app/shared/jhipster/problem-details.spec.ts": {
     "stateCleared": "modified",
   },
   "src/main/webapp/app/shared/jhipster/problem-details.ts": {
