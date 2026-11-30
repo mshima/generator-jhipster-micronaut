@@ -51,6 +51,7 @@ export default class extends BaseApplicationGenerator {
               templates: [
                 'security/oauth2/CallbackStateFilterIT.java',
                 'security/LoginCookieIT.java',
+                'LoginCookieBehindProxyTest.java',
                 'web/rest/AccountResourceIT.java',
                 'web/rest/AuthInfoResourceIT.java',
               ],

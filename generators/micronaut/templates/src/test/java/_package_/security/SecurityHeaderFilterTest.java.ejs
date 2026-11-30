@@ -19,7 +19,7 @@ class SecurityHeaderFilterTest {
 
     private static final String CONTENT_SECURITY_POLICY = "default-src 'self'";
 
-    private final SecurityHeaderFilter subject = new SecurityHeaderFilter(CONTENT_SECURITY_POLICY);
+    private final SecurityHeaderFilter subject = new SecurityHeaderFilter(CONTENT_SECURITY_POLICY, request -> "http://localhost");
 
     @Test
     public void assertSecurityHeadersAreAdded() {
@@ -107,6 +107,26 @@ class SecurityHeaderFilterTest {
 
         assertThat(licenses.getHeaders().contains(HttpHeaders.CACHE_CONTROL)).isFalse();
     }
+
+    @Test
+    public void filesOfSwaggerUiAreKeptFromTheCaches() {
+        for (String path : List.of("/swagger-ui/swagger-ui-bundle.js", "/swagger-ui/swagger-initializer.js", "/swagger-ui/index.css")) {
+            MutableHttpResponse<Object> file = new SimpleHttpResponseFactory().ok(
+                new StreamedFile(new ByteArrayInputStream(new byte[0]), MediaType.TEXT_PLAIN_TYPE)
+            );
+            subject.addSecurityHeaders(HttpRequest.GET("http://localhost" + path), file);
+
+            assertThat(file.header(HttpHeaders.CACHE_CONTROL)).as(path).isEqualTo("no-cache, no-store, max-age=0, must-revalidate");
+            assertThat(file.header(HttpHeaders.PRAGMA)).as(path).isEqualTo("no-cache");
+            assertThat(file.header(HttpHeaders.EXPIRES)).as(path).isEqualTo("0");
+        }
+        MutableHttpResponse<Object> hashed = new SimpleHttpResponseFactory().ok(
+            new StreamedFile(new ByteArrayInputStream(new byte[0]), MediaType.TEXT_PLAIN_TYPE)
+        );
+        subject.addSecurityHeaders(HttpRequest.GET("http://localhost/main-XKAYT52I.js"), hashed);
+
+        assertThat(hashed.getHeaders().contains(HttpHeaders.CACHE_CONTROL)).isFalse();
+    }
 <%_ } _%>
 <%_ if (locals.clientFrameworkAngular) { _%>
 
@@ -127,6 +147,16 @@ class SecurityHeaderFilterTest {
     public void answerOverHttpsHasStrictTransportSecurity() {
         MutableHttpResponse<Object> response = new SimpleHttpResponseFactory().ok();
         subject.addSecurityHeaders(HttpRequest.GET("https://www.example.com/api/test"), response);
+
+        assertThat(response.header("Strict-Transport-Security")).isEqualTo("max-age=31536000 ; includeSubDomains");
+    }
+
+    @Test
+    public void answerThroughATrustedProxyEndingTheTlsHasStrictTransportSecurity() {
+        // The host resolver tells https: the forwarded headers of a proxy the application trusts
+        SecurityHeaderFilter behindProxy = new SecurityHeaderFilter(CONTENT_SECURITY_POLICY, request -> "https://www.example.com");
+        MutableHttpResponse<Object> response = new SimpleHttpResponseFactory().ok();
+        behindProxy.addSecurityHeaders(HttpRequest.GET("http://localhost/api/test"), response);
 
         assertThat(response.header("Strict-Transport-Security")).isEqualTo("max-age=31536000 ; includeSubDomains");
     }

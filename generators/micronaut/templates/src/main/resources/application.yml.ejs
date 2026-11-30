@@ -24,12 +24,26 @@ micronaut:
     host-resolution:
       # The host of the links the application writes (the pagination, the resource metadata) and of the same-origin check
       # of CORS is the Host header of the request: the Forwarded and X-Forwarded-* headers a client sends are ignored.
-      # Behind a proxy that sets them, remove host-header and port-in-host to take them, and list the hosts the proxy
-      # answers for:
+      # Behind a proxy that ends the TLS and sets them, remove host-header and port-in-host to take them, and list the
+      # hosts the proxy answers for: the links take its scheme and host, and an answer it tells is over HTTPS gets
+<%_ if (authenticationTypeOauth2 && !applicationTypeMicroservice) { _%>
+      # Strict-Transport-Security. Mark the cookies of the login Secure too (below): with them the application no longer
+      # logs in over plain HTTP.
+<%_ } else { _%>
+      # Strict-Transport-Security.
+<%_ } _%>
       # allowed-hosts:
       #   - 'https://www\.example\.com'
       host-header: Host
       port-in-host: true
+<%_ if (authenticationTypeOauth2 && !applicationTypeMicroservice) { _%>
+  # Behind that proxy, the cookies of the login, of its CSRF token and of the return from the identity provider:
+  # security.token.cookie.cookie-secure: true
+  # security.csrf.cookie-secure: true
+  # security.oauth2.state.cookie.cookie-secure: true
+  # security.oauth2.pkce.cookie.cookie-secure: true
+  # security.oauth2.openid.nonce.cookie.cookie-secure: true
+<%_ } _%>
 <%_ if (!skipClient) { _%>
   router:
     static-resources:

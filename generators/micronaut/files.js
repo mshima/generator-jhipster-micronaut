@@ -198,6 +198,7 @@ export const serverFiles = {
         'security/SecurityUtilsUnitTest.java',
         'security/SecurityHeaderFilterIT.java',
         'security/SecurityHeaderFilterTest.java',
+        'security/TrustedProxyIT.java',
         'security/TestAuthenticationFetcher.java',
       ],
     }),

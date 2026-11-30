@@ -89,7 +89,7 @@ micronaut:
 ```
 
   <%_ if (!applicationTypeMicroservice) { _%>
-Behind a proxy, the OAuth 2.0 login needs the forwarded headers turned on, with the hosts the proxy answers for: see `micronaut.server.host-resolution` in `src/main/resources/application.yml`.
+Behind a proxy, the OAuth 2.0 login needs the forwarded headers turned on, with the hosts the proxy answers for: see `micronaut.server.host-resolution` in `src/main/resources/application.yml`. Behind a proxy that ends the TLS, mark the cookies of the login `Secure` with the `cookie-secure` properties written next to it: the application then no longer logs in over plain HTTP.
 
   <%_ } _%>
 <%_ } _%>

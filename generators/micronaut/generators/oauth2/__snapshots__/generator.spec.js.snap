@@ -50,6 +50,9 @@ exports[`SubGenerator micronaut:oauth2 of micronaut JHipster blueprint > run > s
   "src/main/java/com/mycompany/myapp/web/rest/AuthInfoResource.java": {
     "stateCleared": "modified",
   },
+  "src/test/java/com/mycompany/myapp/LoginCookieBehindProxyTest.java": {
+    "stateCleared": "modified",
+  },
   "src/test/java/com/mycompany/myapp/security/LoginCookieIT.java": {
     "stateCleared": "modified",
   },

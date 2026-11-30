@@ -1,0 +1,165 @@
+package <%= packageName %>.security;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static <%= packageName %>.security.TestAuthenticationFetcher.asUser;
+import static <%= packageName %>.test.util.TestUtil.exchange;
+
+import io.micronaut.context.annotation.Property;
+import io.micronaut.context.annotation.Requires;
+<%_ if (authenticationTypeOauth2 && !applicationTypeMicroservice) { _%>
+import io.micronaut.http.HttpHeaders;
+<%_ } _%>
+import io.micronaut.http.HttpRequest;
+import io.micronaut.http.HttpResponse;
+import io.micronaut.http.HttpStatus;
+import io.micronaut.http.MutableHttpRequest;
+<%_ if (authenticationTypeOauth2 && !applicationTypeMicroservice) { _%>
+import io.micronaut.http.MutableHttpResponse;
+<%_ } _%>
+import io.micronaut.http.annotation.Controller;
+import io.micronaut.http.annotation.Get;
+import io.micronaut.http.client.annotation.Client;
+import io.micronaut.rxjava3.http.client.Rx3HttpClient;
+<%_ if (authenticationTypeOauth2 && !applicationTypeMicroservice) { _%>
+import io.micronaut.security.authentication.Authentication;
+import io.micronaut.security.handlers.LoginHandler;
+<%_ } _%>
+import io.micronaut.test.extensions.junit5.annotation.MicronautTest;
+import io.micronaut.test.support.TestPropertyProvider;
+import jakarta.inject.Inject;
+<%_ if (authenticationTypeOauth2 && !applicationTypeMicroservice) { _%>
+import java.util.Arrays;
+<%_ } _%>
+import java.util.HashMap;
+<%_ if (authenticationTypeOauth2 && !applicationTypeMicroservice) { _%>
+import java.util.List;
+<%_ } _%>
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInstance;
+
+/**
+<%_ if (authenticationTypeOauth2 && !applicationTypeMicroservice) { _%>
+ * Integration tests of the application behind a proxy that ends the TLS, configured as the comment of
+ * {@code micronaut.server.host-resolution} in {@code application.yml} tells: the forwarded headers read, the hosts the proxy
+ * answers for listed, and the cookies of the login marked {@code Secure}. The cookies of the return from the identity
+ * provider (state, PKCE, nonce) are not given here: the tests run without the login of the identity provider.
+<%_ } else { _%>
+ * Integration tests of the application behind a proxy that ends the TLS, configured as the comment of
+ * {@code micronaut.server.host-resolution} in {@code application.yml} tells: the forwarded headers read and the hosts the
+ * proxy answers for listed.
+<%_ } _%>
+ */
+@MicronautTest
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
+@Property(name = "spec.name", value = "TrustedProxyIT")
+@Property(name = "micronaut.server.host-resolution.allowed-hosts", value = "https://www\\.example\\.com")
+<%_ if (authenticationTypeOauth2 && !applicationTypeMicroservice) { _%>
+@Property(name = "micronaut.security.token.cookie.cookie-secure", value = "true")
+@Property(name = "micronaut.security.csrf.cookie-secure", value = "true")
+@Property(name = "micronaut.security.oauth2.state.cookie.cookie-secure", value = "true")
+@Property(name = "micronaut.security.oauth2.pkce.cookie.cookie-secure", value = "true")
+@Property(name = "micronaut.security.oauth2.openid.nonce.cookie.cookie-secure", value = "true")
+<%_ } _%>
+public class TrustedProxyIT implements TestPropertyProvider {
+
+    @Inject
+    @Client("/")
+    Rx3HttpClient client;
+
+    /**
+     * {@code host-header} and {@code port-in-host} removed, as the comment tells: no header of the host, and the port
+     * not taken from it (the default).
+     */
+    @Override
+    public Map<String, String> getProperties() {
+        Map<String, String> properties = new HashMap<>();
+        properties.put("micronaut.server.host-resolution.host-header", null);
+        properties.put("micronaut.server.host-resolution.port-in-host", "false");
+        return properties;
+    }
+
+    private static <T> MutableHttpRequest<T> throughTheProxy(MutableHttpRequest<T> request, String host) {
+        return request.header("X-Forwarded-Proto", "https").header("X-Forwarded-Host", host);
+    }
+<%_ if (authenticationTypeOauth2 && !applicationTypeMicroservice) { _%>
+
+    private static boolean isSecure(String setCookie) {
+        return Arrays.stream(setCookie.split(";"))
+            .skip(1)
+            .anyMatch(part -> part.trim().equalsIgnoreCase("Secure"));
+    }
+<%_ } _%>
+
+    @Test
+    public void answerThroughTheProxyHasStrictTransportSecurity() {
+        HttpResponse<?> forwarded = exchange(client, throughTheProxy(asUser(HttpRequest.GET("/api/trusted-proxy-it")), "www.example.com"));
+        HttpResponse<?> standard = exchange(
+            client,
+            asUser(HttpRequest.GET("/api/trusted-proxy-it")).header("Forwarded", "proto=https;host=www.example.com")
+        );
+
+        assertThat(forwarded.status().getCode()).isEqualTo(HttpStatus.OK.getCode());
+        assertThat(forwarded.header("Strict-Transport-Security")).isEqualTo("max-age=31536000 ; includeSubDomains");
+        assertThat(standard.header("Strict-Transport-Security")).isEqualTo("max-age=31536000 ; includeSubDomains");
+    }
+
+    @Test
+    public void answerForAHostTheProxyDoesNotAnswerForOrWithoutTheProxyHasNoStrictTransportSecurity() {
+        HttpResponse<?> otherHost = exchange(client, throughTheProxy(asUser(HttpRequest.GET("/api/trusted-proxy-it")), "evil.example"));
+        HttpResponse<?> direct = exchange(client, asUser(HttpRequest.GET("/api/trusted-proxy-it")));
+
+        assertThat(otherHost.status().getCode()).isEqualTo(HttpStatus.OK.getCode());
+        assertThat(otherHost.header("Strict-Transport-Security")).isNull();
+        assertThat(direct.header("Strict-Transport-Security")).isNull();
+    }
+<%_ if (authenticationTypeOauth2 && !applicationTypeMicroservice) { _%>
+
+    @Test
+    public void loginThroughTheProxyGivesSecureCookies() {
+        HttpResponse<?> login = exchange(
+            client,
+            throughTheProxy(asUser(HttpRequest.GET("/api/trusted-proxy-it/login")), "www.example.com")
+        );
+
+        List<String> cookies = login.getHeaders().getAll(HttpHeaders.SET_COOKIE);
+        assertThat(cookies).anySatisfy(cookie -> assertThat(cookie).startsWith("JWT="));
+        assertThat(cookies).anySatisfy(cookie -> assertThat(cookie).startsWith("XSRF-TOKEN="));
+        assertThat(cookies).allSatisfy(cookie -> assertThat(isSecure(cookie)).as(cookie).isTrue());
+        assertThat(login.header("Strict-Transport-Security")).isEqualTo("max-age=31536000 ; includeSubDomains");
+    }
+<%_ } _%>
+
+    @Controller("/api/trusted-proxy-it")
+    @Requires(property = "spec.name", value = "TrustedProxyIT")
+    static class TrustedProxyTestController {
+<%_ if (authenticationTypeOauth2 && !applicationTypeMicroservice) { _%>
+
+        private final LoginHandler<HttpRequest<?>, MutableHttpResponse<?>> loginHandler;
+
+        TrustedProxyTestController(LoginHandler<HttpRequest<?>, MutableHttpResponse<?>> loginHandler) {
+            this.loginHandler = loginHandler;
+        }
+<%_ } _%>
+
+        @Get
+        Map<String, String> answer() {
+            return Map.of("answer", "ok");
+        }
+<%_ if (authenticationTypeOauth2 && !applicationTypeMicroservice) { _%>
+
+        /**
+         * The answer of a login, as the return from the identity provider gives it (its redirection answered as a 200).
+         */
+        @Get("/login")
+        MutableHttpResponse<?> login(HttpRequest<?> request) {
+            return loginHandler
+                .loginSuccess(
+                    Authentication.build("admin", List.of(AuthoritiesConstants.USER), Map.of("preferred_username", "admin")),
+                    request
+                )
+                .status(HttpStatus.OK);
+        }
+<%_ } _%>
+    }
+}

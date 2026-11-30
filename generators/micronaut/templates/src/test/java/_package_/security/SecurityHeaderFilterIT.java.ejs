@@ -78,6 +78,21 @@ public class SecurityHeaderFilterIT {
     }
 
 <%_ } _%>
+    @Test
+    public void forwardedHttpsOfAClientIsIgnored() {
+        // The headers a proxy ending the TLS adds, sent here by the client: the configuration as generated does not read them
+        HttpResponse<?> response = exchange(
+            client,
+            asUser(HttpRequest.GET("/api/security-header-test"))
+                .header("X-Forwarded-Proto", "https")
+                .header("X-Forwarded-Host", "www.example.com")
+                .header("Forwarded", "proto=https;host=www.example.com")
+        );
+
+        assertThat(response.status().getCode()).isEqualTo(HttpStatus.OK.getCode());
+        assertThat(response.header("Strict-Transport-Security")).isNull();
+    }
+
     @Controller("/api/security-header-test")
     @Requires(property = "spec.name", value = "SecurityHeaderFilterIT")
     static class SecurityHeaderTestController {

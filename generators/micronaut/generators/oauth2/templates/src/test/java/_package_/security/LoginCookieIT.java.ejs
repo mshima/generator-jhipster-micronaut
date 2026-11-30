@@ -208,6 +208,32 @@ public class LoginCookieIT {
     }
 
     @Test
+    public void loginWithTheHeadersOfAProxyEndingTheTlsKeepsTheCookiesOfTheConnection() {
+        // The configuration as generated trusts no proxy: the forwarded headers a client sends change nothing
+        HttpResponse<?> login = exchange(
+            client,
+            TestAuthenticationFetcher.asUser(HttpRequest.GET("/api/login-cookie-it/login"))
+                .header("X-Forwarded-Proto", "https")
+                .header("X-Forwarded-Host", "www.example.com")
+                .header("Forwarded", "proto=https;host=www.example.com")
+        );
+
+        List<String> cookies = login.getHeaders().getAll(HttpHeaders.SET_COOKIE);
+        assertThat(cookies).anySatisfy(cookie -> assertThat(cookie).startsWith("JWT="));
+        assertThat(cookies).anySatisfy(cookie -> assertThat(cookie).startsWith("XSRF-TOKEN="));
+        assertThat(cookies).allSatisfy(cookie ->
+            assertThat(
+                Arrays.stream(cookie.split(";"))
+                    .skip(1)
+                    .anyMatch(part -> part.trim().equalsIgnoreCase("Secure"))
+            )
+                .as(cookie)
+                .isFalse()
+        );
+        assertThat(login.header("Strict-Transport-Security")).isNull();
+    }
+
+    @Test
     public void withTheLoginCookieAndWithoutTheCsrfCookieASafeRequestGetsItAndAChangePasses() {
         String login = loginCookie();
         HttpResponse<?> safe = exchange(client, HttpRequest.GET("/api/login-cookie-it").cookie(Cookie.of("JWT", login)));

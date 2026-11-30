@@ -11,6 +11,7 @@ import io.micronaut.http.annotation.ResponseFilter;
 import io.micronaut.http.annotation.ServerFilter;
 import io.micronaut.http.filter.ServerFilterPhase;
 import io.micronaut.http.server.types.files.FileCustomizableResponseType;
+import io.micronaut.http.server.util.HttpHostResolver;
 <%_ if (!skipClient) { _%>
 import java.util.Set;
 <%_ } _%>
@@ -41,12 +42,21 @@ public class SecurityHeaderFilter implements Ordered {
         "/robots.txt"
   <%_ } _%>
     );
+
+    /** The files of Swagger UI, whose names tell no version either. */
+    private static final String SWAGGER_UI_PATH = "/swagger-ui/";
 <%_ } _%>
 
     private final String contentSecurityPolicy;
 
-    public SecurityHeaderFilter(@Value("${jhipster.security.content-security-policy}") String contentSecurityPolicy) {
+    private final HttpHostResolver hostResolver;
+
+    public SecurityHeaderFilter(
+        @Value("${jhipster.security.content-security-policy}") String contentSecurityPolicy,
+        HttpHostResolver hostResolver
+    ) {
         this.contentSecurityPolicy = contentSecurityPolicy;
+        this.hostResolver = hostResolver;
     }
 
     @Override
@@ -71,7 +81,7 @@ public class SecurityHeaderFilter implements Ordered {
             "camera=(), fullscreen=(self), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), midi=(), payment=(), sync-xhr=()"
         );
 <%_ } _%>
-        if (request.isSecure()) {
+        if (isSecure(request)) {
             response.header("Strict-Transport-Security", "max-age=31536000 ; includeSubDomains");
         }
         if (hasNoCaching(request, response)) {
@@ -79,6 +89,15 @@ public class SecurityHeaderFilter implements Ordered {
             response.header(HttpHeaders.PRAGMA, "no-cache");
             response.header(HttpHeaders.EXPIRES, "0");
         }
+    }
+
+    /**
+     * Whether the request reached the application over TLS: on its own connection, or through a proxy that ends the TLS
+     * when the application trusts it ({@code micronaut.server.host-resolution} reading the forwarded headers, with the
+     * hosts the proxy answers for). Without that, the forwarded headers a client sends change nothing.
+     */
+    private boolean isSecure(HttpRequest<?> request) {
+        return request.isSecure() || hostResolver.resolve(request).startsWith("https://");
     }
 
     /**
@@ -101,13 +120,18 @@ public class SecurityHeaderFilter implements Ordered {
      * Whether a file keeps the caching of the server: not the page of the client ({@code index.html}, at {@code /} and at
      * the paths of the client), never cached as in the JHipster reference application, nor its files whose name tells no
   <%_ if (locals.clientFrameworkAngular) { _%>
-     * version and its service worker.
+     * version, its service worker and the files of Swagger UI.
   <%_ } else { _%>
-     * version.
+     * version and the files of Swagger UI.
   <%_ } _%>
      */
     private static boolean isCachedFile(HttpRequest<?> request, FileCustomizableResponseType file) {
-        return !MediaType.TEXT_HTML.equals(file.getMediaType().getName()) && !NOT_CACHED_FILES.contains(request.getPath());
+        String path = request.getPath();
+        return (
+            !MediaType.TEXT_HTML.equals(file.getMediaType().getName()) &&
+            !NOT_CACHED_FILES.contains(path) &&
+            !path.startsWith(SWAGGER_UI_PATH)
+        );
     }
 <%_ } else { _%>
      * Whether a file keeps the caching of the server: not the page of the client ({@code index.html}, at {@code /} and at

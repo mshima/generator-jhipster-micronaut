@@ -464,6 +464,9 @@ exports[`SubGenerator server of micronaut JHipster blueprint > run > should succ
   "src/test/java/com/mycompany/myapp/security/TestAuthenticationFetcher.java": {
     "stateCleared": "modified",
   },
+  "src/test/java/com/mycompany/myapp/security/TrustedProxyIT.java": {
+    "stateCleared": "modified",
+  },
   "src/test/java/com/mycompany/myapp/security/jwt/JWTFilterTest.java": {
     "stateCleared": "modified",
   },
@@ -1027,6 +1030,9 @@ exports[`SubGenerator server of micronaut JHipster blueprint > with gradle build
   "src/test/java/com/mycompany/myapp/security/TestAuthenticationFetcher.java": {
     "stateCleared": "modified",
   },
+  "src/test/java/com/mycompany/myapp/security/TrustedProxyIT.java": {
+    "stateCleared": "modified",
+  },
   "src/test/java/com/mycompany/myapp/security/jwt/JWTFilterTest.java": {
     "stateCleared": "modified",
   },
@@ -1555,6 +1561,9 @@ exports[`SubGenerator server of micronaut JHipster blueprint > with maven build 
     "stateCleared": "modified",
   },
   "src/test/java/com/mycompany/myapp/security/TestAuthenticationFetcher.java": {
+    "stateCleared": "modified",
+  },
+  "src/test/java/com/mycompany/myapp/security/TrustedProxyIT.java": {
     "stateCleared": "modified",
   },
   "src/test/java/com/mycompany/myapp/security/jwt/JWTFilterTest.java": {
@@ -2118,6 +2127,9 @@ exports[`SubGenerator server of micronaut JHipster blueprint > with some entitie
     "stateCleared": "modified",
   },
   "src/test/java/com/mycompany/myapp/security/TestAuthenticationFetcher.java": {
+    "stateCleared": "modified",
+  },
+  "src/test/java/com/mycompany/myapp/security/TrustedProxyIT.java": {
     "stateCleared": "modified",
   },
   "src/test/java/com/mycompany/myapp/security/jwt/JWTFilterTest.java": {
