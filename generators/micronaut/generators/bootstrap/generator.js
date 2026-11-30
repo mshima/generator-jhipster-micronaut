@@ -117,7 +117,7 @@ export default class extends BaseApplicationGenerator {
     return this.asDefaultTaskGroup({
       relationships({ entities }) {
         for (const entity of entities) {
-          entity.fieldsContainOwnerManyToMany = entity => entity.relationships.some(rel => rel.ownerSide && rel.relationshipManyToMany);
+          entity.fieldsContainOwnerManyToMany = entity.relationships.some(rel => rel.ownerSide && rel.relationshipManyToMany);
         }
       },
       dtoRelationships({ entities }) {

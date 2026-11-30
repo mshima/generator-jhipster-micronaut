@@ -54,6 +54,9 @@ import org.slf4j.LoggerFactory;
 import io.micronaut.data.model.Page;
 import io.micronaut.data.model.Pageable;
 <%_ } _%>
+<%_ if (pagination === 'no' && !fieldsContainOwnerManyToMany) { _%>
+import io.micronaut.data.model.Sort;
+<%_ } _%>
 import jakarta.inject.Singleton;
 <%_ if (databaseTypeSql) { _%>
 import jakarta.transaction.Transactional;
@@ -138,7 +141,7 @@ public class <%= serviceClassName %><% if (service === 'serviceImpl') { %> imple
     public <% if (pagination !== 'no') { %>Page<<%= instanceType %><% } else { %>List<<%= instanceType %><% } %>> findAll(<% if (pagination !== 'no') { %>Pageable pageable<% } %>) {
         log.debug("Request to get all <%= entityClassPlural %>");
 <%_ if (pagination === 'no') { _%>
-        return <%= entityInstance %>Repository.<% if (fieldsContainOwnerManyToMany) { %>findAllWithEagerRelationships<% } else { %>findAll<% } %>()<% if (dto === 'mapstruct') { %>.stream()
+        return <%= entityInstance %>Repository.<% if (fieldsContainOwnerManyToMany) { %>findAllWithEagerRelationships()<% } else { %>findAll(Sort.of(Sort.Order.asc("<%= primaryKey.name %>")))<% } %><% if (dto === 'mapstruct') { %>.stream()
             .map(<%= entityToDtoReference %>)
             .collect(Collectors.toCollection(LinkedList::new))<% } %>;
 <%_ } else { _%>

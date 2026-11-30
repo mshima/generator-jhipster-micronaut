@@ -84,6 +84,9 @@ import tools.jackson.databind.node.ObjectNode;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+<%_ if (pagination === 'no' && !viaService && !fieldsContainOwnerManyToMany) { _%>
+import io.micronaut.data.model.Sort;
+<%_ } _%>
 <%_ if (pagination !== 'no') { _%>
 import io.micronaut.data.model.Page;
 import io.micronaut.data.model.Pageable;
