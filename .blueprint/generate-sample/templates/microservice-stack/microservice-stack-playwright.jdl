@@ -1,6 +1,6 @@
 /*
- * A JHipster Spring Boot gateway and a Micronaut microservice (this blueprint) with an Angular microfrontend and the
- * Eureka service discovery: the Micronaut microservice must accept the tokens of the Spring Boot gateway (both
+ * A JHipster gateway and a Micronaut microservice (this blueprint) with an Angular microfrontend and the
+ * Eureka service discovery: the Micronaut microservice must accept the tokens of the JHipster gateway (both
  * applications have the same jwt secret key) and expose its microfrontend to it.
  * Deployed with JHipster's docker-compose generator, the Playwright end-to-end tests of the gateway run against the
  * whole stack (the JHipster Registry, the gateway and the microservice from their Docker images).

@@ -1,0 +1,57 @@
+package <%= packageName %>.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+<%_ if (cacheProvider === 'redis') { _%>
+import <%= packageName %>.RedisTestContainerExtension;
+<%_ } _%>
+import io.micronaut.context.annotation.Property;
+import io.micronaut.email.javamail.sender.MailPropertiesProvider;
+import io.micronaut.test.extensions.junit5.annotation.MicronautTest;
+import jakarta.inject.Inject;
+import jakarta.mail.Authenticator;
+import jakarta.mail.PasswordAuthentication;
+import jakarta.mail.Session;
+import java.util.Properties;
+import org.junit.jupiter.api.Test;
+<%_ if (cacheProvider === 'redis') { _%>
+import org.junit.jupiter.api.extension.ExtendWith;
+<%_ } _%>
+
+/**
+ * Integration tests of the configuration of the SMTP server: the javamail properties and authentication.
+ */
+<%_ if (cacheProvider === 'redis') { _%>
+@ExtendWith(RedisTestContainerExtension.class)
+<%_ } _%>
+@MicronautTest(transactional = false)
+@Property(name = "javamail.properties.mail.smtp.host", value = "smtp.example.com")
+@Property(name = "javamail.properties.mail.smtp.port", value = "587")
+@Property(name = "javamail.authentication.username", value = "mailer")
+@Property(name = "javamail.authentication.password", value = "secret")
+public class MailConfigurationIT {
+
+    @Inject
+    MailPropertiesProvider mailPropertiesProvider;
+
+    @Inject
+    Authenticator authenticator;
+
+    @Test
+    public void mailPropertiesAreTheConfiguredOnes() {
+        Properties properties = mailPropertiesProvider.mailProperties();
+
+        assertThat(properties.getProperty("mail.smtp.host")).isEqualTo("smtp.example.com");
+        assertThat(properties.getProperty("mail.smtp.port")).isEqualTo("587");
+    }
+
+    @Test
+    public void sessionAuthenticatesWithTheConfiguredUser() {
+        Session session = Session.getInstance(mailPropertiesProvider.mailProperties(), authenticator);
+
+        PasswordAuthentication passwordAuthentication = session.requestPasswordAuthentication(null, 587, "smtp", null, null);
+
+        assertThat(passwordAuthentication.getUserName()).isEqualTo("mailer");
+        assertThat(passwordAuthentication.getPassword()).isEqualTo("secret");
+    }
+}

@@ -24,7 +24,8 @@ export default class extends BaseApplicationGenerator {
               templates: ['security/oauth2/AccessTokenIT.java', 'security/oauth2/AudienceValidatorTest.java'],
             }),
             javaMainPackageTemplatesBlock({
-              // The principal of a token, an access token or the token of the login cookie: its preferred_username, as in Spring.
+              // The principal of a token, an access token or the token of the login cookie: its preferred_username, as in the
+              // JHipster reference application.
               templates: ['security/oauth2/PreferredUsernameAuthenticationFactory.java'],
             }),
             javaMainPackageTemplatesBlock({

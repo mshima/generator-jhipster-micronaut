@@ -1,7 +1,9 @@
 # ===================================================================
-# Activate this profile to enable TLS.
+# Activate this environment to serve HTTPS only, on port 8443.
 #
-# JHipster has generated a self-signed certificate, which will be used to encrypt traffic.
+# JHipster has generated a self-signed certificate, which will be used to encrypt traffic: a sample for development
+# and tests, whose password is public. Give your own keystore in production, for example through the environment
+# (MICRONAUT_CERTIFICATE_RESOURCE_TLS_RESOURCE, MICRONAUT_CERTIFICATE_RESOURCE_TLS_PASSWORD).
 # As your browser will not understand this certificate, you will need to import it.
 #
 # Another (easiest) solution with Chrome is to enable the "allow-insecure-localhost" flag
@@ -10,12 +12,36 @@
 micronaut:
   server:
     ssl:
-      port: 443
-      key-store:
-        path: classpath:config/tls/keystore.p12
-        password: password
-        type: PKCS12
+      enabled: true
+      # The certificate provider below
+      key-name: tls
       key:
-        alias: selfsigned
-      ciphers: TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256, TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384, TLS_ECDHE_ECDSA_WITH_AES_128_CBC_SHA, TLS_ECDHE_ECDSA_WITH_AES_256_CBC_SHA, TLS_ECDHE_ECDSA_WITH_AES_128_CBC_SHA256, TLS_ECDHE_ECDSA_WITH_AES_256_CBC_SHA384, TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256, TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384, TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA, TLS_ECDHE_RSA_WITH_AES_256_CBC_SHA, TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA256, TLS_ECDHE_RSA_WITH_AES_256_CBC_SHA384, TLS_DHE_RSA_WITH_AES_128_GCM_SHA256, TLS_DHE_RSA_WITH_AES_256_GCM_SHA384, TLS_DHE_RSA_WITH_AES_128_CBC_SHA, TLS_DHE_RSA_WITH_AES_256_CBC_SHA, TLS_DHE_RSA_WITH_AES_128_CBC_SHA256, TLS_DHE_RSA_WITH_AES_256_CBC_SHA256
-      protocols: TLSv1.2
+        # The password of the key in the keystore
+        password: password
+      # A list: in one text, the names after a comma would keep their leading space
+      ciphers:
+        - TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256
+        - TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384
+        - TLS_ECDHE_ECDSA_WITH_AES_128_CBC_SHA
+        - TLS_ECDHE_ECDSA_WITH_AES_256_CBC_SHA
+        - TLS_ECDHE_ECDSA_WITH_AES_128_CBC_SHA256
+        - TLS_ECDHE_ECDSA_WITH_AES_256_CBC_SHA384
+        - TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256
+        - TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384
+        - TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA
+        - TLS_ECDHE_RSA_WITH_AES_256_CBC_SHA
+        - TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA256
+        - TLS_ECDHE_RSA_WITH_AES_256_CBC_SHA384
+        - TLS_DHE_RSA_WITH_AES_128_GCM_SHA256
+        - TLS_DHE_RSA_WITH_AES_256_GCM_SHA384
+        - TLS_DHE_RSA_WITH_AES_128_CBC_SHA
+        - TLS_DHE_RSA_WITH_AES_256_CBC_SHA
+        - TLS_DHE_RSA_WITH_AES_128_CBC_SHA256
+        - TLS_DHE_RSA_WITH_AES_256_CBC_SHA256
+      protocols:
+        - TLSv1.2
+  certificate:
+    resource:
+      tls:
+        resource: classpath:config/tls/keystore.p12
+        password: password

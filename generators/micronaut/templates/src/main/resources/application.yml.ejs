@@ -81,7 +81,7 @@ micronaut:
     # A resource server: the access tokens of the identity provider, validated by its keys and its issuer
     authentication: bearer
     token:
-      # The principal of an access token is its preferred_username, as in Spring (PreferredUsernameAuthenticationFactory)
+      # The principal of an access token is its preferred_username, as in the JHipster reference application
       name-key: preferred_username
       jwt:
         claims-validators:
@@ -89,7 +89,7 @@ micronaut:
   <%_ } else { _%>
     authentication: cookie
     token:
-      # The principal of a token is its preferred_username, as in Spring (PreferredUsernameAuthenticationFactory)
+      # The principal of a token is its preferred_username, as in the JHipster reference application
       name-key: preferred_username
       generator:
         access-token:
@@ -220,7 +220,8 @@ jpa:
       hibernate:
         jdbc:
           time_zone: UTC
-        ddl-auto: none
+        hbm2ddl:
+          auto: none
         physical_naming_strategy: <%= packageName %>.config.SnakeCasePhysicalNamingStrategy
 
 <%_ if (serviceDiscoveryType === 'consul') { _%>
@@ -247,6 +248,18 @@ eureka:
         git-branch: ${git.branch:}
 
 <%_ } _%>
+<%_ if (!skipUserManagement) { _%>
+# The SMTP server of the emails (Jakarta Mail properties)
+javamail:
+  properties:
+    mail.smtp.host: localhost
+    mail.smtp.port: 25
+  # With a password:
+  # authentication:
+  #   username:
+  #   password:
+
+<%_ } _%>
 # Properties to be exposed on the /info management endpoint
 info:
   # Comma separated list of profiles that will trigger the ribbon to show
@@ -263,17 +276,6 @@ jhipster:
     name: '<%= skipClient ? camelizedBaseName : (locals.frontendAppName ?? camelizedBaseName) %>'
   mail:
     from: <%= baseName %>@localhost
-  swagger:
-    default-include-pattern: /api/.*
-    title: <%= baseName %> API
-    description: <%= baseName %> API documentation
-    version: 0.0.1
-    terms-of-service-url:
-    contact-name:
-    contact-url:
-    contact-email:
-    license:
-    license-url:
 <%_ if (authenticationTypeOauth2) { _%>
   security:
     oauth2:

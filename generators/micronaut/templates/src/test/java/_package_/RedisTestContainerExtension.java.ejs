@@ -17,10 +17,7 @@ public class RedisTestContainerExtension implements BeforeAllCallback {
         if (!started.get()) {
             redis = new GenericContainer("<%= dockerContainers.redis %>").withExposedPorts(6379);
             redis.start();
-            System.setProperty(
-                "jhipster.cache.redis.server",
-                String.format("redis://%s:%s", redis.getContainerIpAddress(), redis.getMappedPort(6379))
-            );
+            System.setProperty("jhipster.cache.redis.server", String.format("redis://%s:%s", redis.getHost(), redis.getMappedPort(6379)));
             started.set(true);
         }
     }

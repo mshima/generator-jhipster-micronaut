@@ -8,5 +8,8 @@ exports[`SubGenerator micronaut:cache of micronaut JHipster blueprint > run > sh
   "src/main/java/com/mycompany/myapp/config/CacheConfiguration.java": {
     "stateCleared": "modified",
   },
+  "src/test/java/com/mycompany/myapp/config/CacheConfigurationIT.java": {
+    "stateCleared": "modified",
+  },
 }
 `;

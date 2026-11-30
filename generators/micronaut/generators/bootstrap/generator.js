@@ -219,7 +219,7 @@ export default class extends BaseApplicationGenerator {
       authorityClient({ application, entity }) {
         if (entity.builtInAuthority) {
           // generator-jhipster generates the client of the Authority entity, which the user management screens read,
-          // for a Spring Boot backend only.
+          // for the JHipster reference application only.
           entity.skipClient =
             (application.clientFrameworkReact || application.clientFrameworkVue) && application.applicationTypeMicroservice;
         }

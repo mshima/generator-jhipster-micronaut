@@ -67,12 +67,6 @@ liquibase:
       change-log: classpath:config/liquibase/master.xml
       contexts: dev,faker
 
-mail:
-  host: localhost
-  port: 25
-  # username:
-  # password:
-
 jpa:
   default:
     properties:
@@ -80,7 +74,6 @@ jpa:
 <%_ if (['ehcache', 'caffeine', 'hazelcast', 'infinispan', 'memcached', 'redis'].includes(cacheProvider)) { _%>
         javax.cache.missing_cache_strategy: create
 <%_ } _%>
-        id.new_generator_mappings: true
         connection:
           provider_disables_autocommit: true
           autocommit: false
@@ -92,7 +85,7 @@ jpa:
           use_second_level_cache: false
 <%_ } _%>
         generate_statistics: false
-        show-sql: false
+        show_sql: false
 <%_ } _%>
 
 logger:

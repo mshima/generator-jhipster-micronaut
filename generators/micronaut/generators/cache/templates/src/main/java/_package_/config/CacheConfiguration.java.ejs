@@ -4,6 +4,7 @@ import java.util.Properties;
 
 import <%= packageName %>.util.JHipsterProperties;
 import io.micronaut.context.ApplicationContext;
+import io.micronaut.context.annotation.Bean;
 import io.micronaut.context.annotation.Factory;
 
 <%_ if (cacheProvider === 'ehcache') { _%>
@@ -24,11 +25,11 @@ import com.hazelcast.cache.HazelcastMemberCachingProvider;
 import com.hazelcast.config.Config;
 import com.hazelcast.core.Hazelcast;
 import com.hazelcast.core.HazelcastInstance;
-import io.micronaut.context.annotation.Bean;
 <%_ } _%>
 <%_ if (cacheProvider === 'redis') { _%>
 import java.net.URI;
 import org.redisson.Redisson;
+import org.redisson.api.RedissonClient;
 import org.redisson.config.ClusterServersConfig;
 import org.redisson.config.Config;
 import org.redisson.config.SingleServerConfig;
@@ -55,7 +56,16 @@ public class CacheConfiguration {
     public static final String HAZELCAST_INSTANCE_NAME = "<%= baseName %>";
 <%_ } _%>
 
+<%_ if (cacheProvider === 'redis') { _%>
+    private final Config redissonConfig;
+
+    private final MutableConfiguration<Object, Object> redisCacheConfiguration;
+
+    /** The configuration of the caches, with the Redisson client of the application: set with the cache manager. */
+    private javax.cache.configuration.Configuration<Object, Object> jcacheConfiguration;
+<%_ } else { _%>
     private final javax.cache.configuration.Configuration<Object, Object> jcacheConfiguration;
+<%_ } _%>
 
     public CacheConfiguration(JHipsterProperties jHipsterProperties) {
 <%_ if (cacheProvider === 'ehcache') { _%>
@@ -113,7 +123,8 @@ public class CacheConfiguration {
         }
         jcacheConfig.setStatisticsEnabled(true);
         jcacheConfig.setExpiryPolicyFactory(CreatedExpiryPolicy.factoryOf(new Duration(TimeUnit.SECONDS, jHipsterProperties.getCache().getRedis().getExpiration())));
-        jcacheConfiguration = RedissonConfiguration.fromInstance(Redisson.create(config), jcacheConfig);
+        redissonConfig = config;
+        redisCacheConfiguration = jcacheConfig;
 <%_ } else if (cacheProvider === 'hazelcast') { _%>
         MutableConfiguration<Object, Object> hazelcastConfiguration = new MutableConfiguration<>();
         hazelcastConfiguration.setStatisticsEnabled(true);
@@ -145,14 +156,28 @@ public class CacheConfiguration {
     }
 <%_ } _%>
 
-<%_ if (cacheProvider === 'hazelcast') { _%>
+<%_ if (cacheProvider === 'redis') { _%>
     /**
-     * The caches of the application, the Hibernate second level cache included.
+     * The Redisson client of the caches, shut down with the application.
      */
     @Singleton
-    public CacheManager cacheManager(ApplicationContext applicationContext, HazelcastInstance hazelcastInstance) {
-<%_ } else { _%>
+    @Bean(preDestroy = "shutdown")
+    public RedissonClient redissonClient() {
+        return Redisson.create(redissonConfig);
+    }
+
+<%_ } _%>
+    /**
+     * The caches of the application, the Hibernate second level cache included, closed with the application.
+     */
     @Singleton
+    @Bean(preDestroy = "close")
+<%_ if (cacheProvider === 'hazelcast') { _%>
+    public CacheManager cacheManager(ApplicationContext applicationContext, HazelcastInstance hazelcastInstance) {
+<%_ } else if (cacheProvider === 'redis') { _%>
+    public CacheManager cacheManager(ApplicationContext applicationContext, RedissonClient redissonClient) {
+        jcacheConfiguration = RedissonConfiguration.fromInstance(redissonClient, redisCacheConfiguration);
+<%_ } else { _%>
     public CacheManager cacheManager(ApplicationContext applicationContext) {
 <%_ } _%>
 <%_ if (cacheProvider === 'ehcache') { _%>

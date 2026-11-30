@@ -47,8 +47,8 @@ export const getCommonMavenDefinition = () => ({
   ],
 });
 
-export const getImperativeMavenDefinition = ({ javaDependencies }) => ({
-  properties: [{ property: 'hibernate.version', value: javaDependencies.hibernate }],
+export const getImperativeMavenDefinition = () => ({
+  // The version of Hibernate is the hibernate.version property of the Micronaut platform, the parent of the pom
   dependencies: [
     // { groupId: 'org.springframework.boot', artifactId: 'spring-boot-starter-data-jpa' },
     { groupId: 'tools.jackson.datatype', artifactId: 'jackson-datatype-hibernate7' },

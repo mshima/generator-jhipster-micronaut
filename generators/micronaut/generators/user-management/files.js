@@ -66,12 +66,7 @@ export const userManagementFiles = {
   service: [
     javaMainPackageTemplatesBlock({
       condition: generator => !generator.skipUserManagement,
-      templates: [
-        'service/dto/PasswordChangeDTO.java',
-        'service/mapper/UserMapper.java',
-        'service/MailSenderFactory.java',
-        'service/MailService.java',
-      ],
+      templates: ['service/dto/PasswordChangeDTO.java', 'service/mapper/UserMapper.java', 'service/MailService.java'],
     }),
     javaMainPackageTemplatesBlock({
       condition: ctx => ctx.generateBuiltInUserEntity,
@@ -121,7 +116,7 @@ export const userManagementFiles = {
   serviceTest: [
     javaTestPackageTemplatesBlock({
       condition: generator => !generator.skipUserManagement,
-      templates: ['service/mapper/UserMapperIT.java', 'service/MailServiceIT.java'],
+      templates: ['service/mapper/UserMapperIT.java', 'service/MailConfigurationIT.java', 'service/MailServiceIT.java'],
     }),
     javaTestPackageTemplatesBlock({
       condition: generator => !generator.skipUserManagement,

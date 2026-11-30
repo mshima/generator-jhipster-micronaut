@@ -94,9 +94,6 @@ import io.micronaut.data.model.Pageable;
 <%_ if (pagination !== 'no' || (databaseTypeSql && isUsingMapsId && !viaService)) { _%>
 import io.micronaut.transaction.annotation.ReadOnly;
 <%_ } _%>
-<%_ if (databaseTypeSql && isUsingMapsId && !viaService) { _%>
-import jakarta.transaction.Transactional;
-<%_ } _%>
 <%_ if (pagination !== 'no') { _%>
 <%# import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus; %>
@@ -303,7 +300,6 @@ _%><%- include('../../partials_entity/inject_template', {viaService: viaService,
     @ExecuteOn(TaskExecutors.IO)
 <%_ if (databaseTypeSql && isUsingMapsId === true && !viaService) { _%>
     @ReadOnly
-    @Transactional
 <%_ } _%>
 <%- include('../../partials_entity/get_all_template', {viaService, sortEntityName: readOnly ? `"${entityName}"` : 'ENTITY_NAME'}); -%>
 
@@ -316,7 +312,6 @@ _%><%- include('../../partials_entity/inject_template', {viaService: viaService,
     @ExecuteOn(TaskExecutors.IO)
   <%_ if (databaseTypeSql && isUsingMapsId === true && !viaService) { _%>
     @ReadOnly
-    @Transactional
   <%_ } _%>
     public Flux<<%= instanceType %>> getAll<%= entityClassPlural %>AsStream() {
         log.debug("REST request to get all <%= entityClassPlural %> as a stream");
@@ -338,7 +333,6 @@ _%><%- include('../../partials_entity/inject_template', {viaService: viaService,
     @ExecuteOn(TaskExecutors.IO)
 <%_ if (databaseTypeSql && isUsingMapsId === true && !viaService) { _%>
     @ReadOnly
-    @Transactional
 <%_ } _%>
     public Optional<<%= instanceType %>> get<%= entityClass %>(@PathVariable <%= primaryKey.type %> id) {
         log.debug("REST request to get <%= entityClass %> : {}", id);

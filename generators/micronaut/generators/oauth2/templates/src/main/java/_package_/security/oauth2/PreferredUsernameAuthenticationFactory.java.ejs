@@ -10,9 +10,9 @@ import java.util.Optional;
 
 /**
  * The principal of a token: its claim {@code micronaut.security.token.name-key}, the {@code preferred_username}, as the
- * resource server of Spring names it. A token without that claim is authenticated with an empty name, as in Spring, and
- * the user has then no login ({@code SecurityUtils.getCurrentUserLogin()}): no fallback to {@code sub}, which Micronaut
- * takes by default. The token of the login cookie of a monolith has the {@code preferred_username} of the login too:
+ * JHipster reference application names it. A token without that claim is authenticated with an empty name, as in the
+ * JHipster reference application, and the user has then no login ({@code SecurityUtils.getCurrentUserLogin()}): no
+ * fallback to {@code sub}, which Micronaut takes by default. The token of the login cookie of a monolith has the {@code preferred_username} of the login too:
  * the same user has the same name by the cookie and by an access token.
  */
 @Singleton

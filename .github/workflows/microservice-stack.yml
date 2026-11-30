@@ -32,7 +32,7 @@ jobs:
           npm install
           ./cli/cli.cjs github-build-matrix microservice-stack
   samples:
-    # The samples of the microservice-stack group: a JDL with a Spring Boot gateway, a Micronaut microservice and their
+    # The samples of the microservice-stack group: a JDL with a JHipster gateway, a Micronaut microservice and their
     # docker-compose deployment, generated as a workspace (each application with the blueprints of its JDL), then tested
     # by the ci:e2e scripts of the workspace against the deployed stack.
     name: ${{ matrix.job-name || matrix.sample }}

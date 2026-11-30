@@ -1,7 +1,7 @@
 # Backend parity samples
 
-The applications of the backend parity with the Spring Boot backend of JHipster: the same requests are sent to the
-Spring Boot application and to the Micronaut one generated from the same JDL, and compared answer by answer.
+The applications of the backend parity with the JHipster reference application: the same requests are sent to the
+JHipster reference application and to the Micronaut one generated from the same JDL, and compared answer by answer.
 
 Each JDL is the one of a case of the parity probes, copied as it is:
 

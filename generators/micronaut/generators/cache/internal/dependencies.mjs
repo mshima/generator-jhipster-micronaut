@@ -62,10 +62,7 @@ export const getCacheProviderMavenDefinition = (cacheProvider, javaDependencies)
     },
     ehcache: {
       base: {
-        properties: [
-          { property: 'ehcache.version', value: javaDependencies.ehcache },
-          { property: 'jaxb-runtime.version', value: javaDependencies['jaxb-runtime'] },
-        ],
+        properties: [{ property: 'jaxb-runtime.version', value: javaDependencies['jaxb-runtime'] }],
         dependencies: [
           javaxCacheApi,
           {
@@ -111,6 +108,8 @@ export const getCacheProviderMavenDefinition = (cacheProvider, javaDependencies)
           {
             groupId: 'com.github.ben-manes.caffeine',
             artifactId: 'jcache',
+            // Not managed by the Micronaut platform, which manages caffeine: the same version
+            version: '${caffeine.version}',
           },
           {
             groupId: 'com.github.ben-manes.caffeine',

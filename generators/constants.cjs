@@ -28,7 +28,7 @@ module.exports = {
       dialect: 'org.hibernate.dialect.H2Dialect',
     },
     mysql: {
-      driver: 'com.mysql.jdbc.Driver',
+      driver: 'com.mysql.cj.jdbc.Driver',
       dialect: 'org.hibernate.dialect.MySQL8Dialect',
     },
     mariadb: {

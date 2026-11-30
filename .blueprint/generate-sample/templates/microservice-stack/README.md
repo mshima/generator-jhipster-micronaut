@@ -1,11 +1,11 @@
 # Microservice stack samples
 
-A JHipster Spring Boot gateway and a Micronaut microservice (this blueprint) deployed together with the docker-compose
+A JHipster gateway and a Micronaut microservice (this blueprint) deployed together with the docker-compose
 generator of JHipster, tested end to end through the gateway, like the microservices samples of JHipster.
 
 Each JDL declares two applications and a deployment:
 
-- `gateway`: a Spring Boot gateway with an Angular client, which loads the microfrontend of `notes`
+- `gateway`: a JHipster gateway with an Angular client, which loads the microfrontend of `notes`
   (`microfrontends [notes]`);
 - `notes`: a Micronaut microservice (`blueprints [generator-jhipster-micronaut]`) with an Angular microfrontend
   (`microfrontend true`), owning the entities `Note` and `Category`;

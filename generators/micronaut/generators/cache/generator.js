@@ -1,6 +1,6 @@
 import BaseApplicationGenerator from 'generator-jhipster/generators/base-application';
 import { createNeedleCallback } from 'generator-jhipster/generators/base-core/support';
-import { javaMainPackageTemplatesBlock } from 'generator-jhipster/generators/java/support';
+import { javaMainPackageTemplatesBlock, javaTestPackageTemplatesBlock } from 'generator-jhipster/generators/java/support';
 import { getGradleLibsVersionsProperties } from 'generator-jhipster/generators/java-simple-application/generators/gradle/support';
 import { mutateData } from 'generator-jhipster/utils';
 
@@ -32,7 +32,12 @@ export default class extends BaseApplicationGenerator {
         mutateData(application.javaDependencies, applicationJavaDependencies);
       },
       addNeedles({ source, application }) {
-        if (application.cacheProviderEhcache || application.cacheProviderCaffeine || application.cacheProviderRedis) {
+        if (
+          application.cacheProviderEhcache ||
+          application.cacheProviderCaffeine ||
+          application.cacheProviderRedis ||
+          application.cacheProviderHazelcast
+        ) {
           const cacheConfigurationFile = `${application.javaPackageSrcDir}config/CacheConfiguration.java`;
           const needle = `${application.cacheProvider}-add-entry`;
           const addEntryToCacheCallback = entry =>
@@ -67,6 +72,12 @@ export default class extends BaseApplicationGenerator {
                 ...javaMainPackageTemplatesBlock(),
                 templates: ['config/CacheConfiguration.java'],
               },
+              {
+                ...javaTestPackageTemplatesBlock(),
+                condition: ctx =>
+                  ctx.cacheProviderEhcache || ctx.cacheProviderCaffeine || ctx.cacheProviderRedis || ctx.cacheProviderHazelcast,
+                templates: ['config/CacheConfigurationIT.java'],
+              },
             ],
           },
           context: application,
@@ -86,7 +97,7 @@ export default class extends BaseApplicationGenerator {
       },
       customizeFiles({ source, entities, application: { cacheProvider, enableHibernateCache } }) {
         if (!enableHibernateCache || !cacheProvider) return;
-        if (['ehcache', 'caffeine', 'infinispan', 'redis'].includes(cacheProvider)) {
+        if (['ehcache', 'caffeine', 'hazelcast', 'infinispan', 'redis'].includes(cacheProvider)) {
           for (const entity of entities.filter(entity => !entity.skipServer && !entity.builtIn)) {
             const { entityAbsoluteClass } = entity;
             source.addEntityToCache?.({

@@ -47,7 +47,7 @@ export default class extends BaseApplicationGenerator {
         if (databaseTypeSql) {
           const databaseName = prodDatabaseTypeMysql || prodDatabaseTypeMariadb ? baseName.toLowerCase() : baseName;
           // The host of the database is its service: its name in the docker compose files of the application,
-          // `<application>-<service>` in a deployment, like the Spring Boot applications of generator-jhipster.
+          // `<application>-<service>` in a deployment, as for the JHipster reference application.
           const addDatabaseEnvironment = (environment, hostPrefix) =>
             mutateData(environment, {
               JDBC_URL: getJdbcUrl(prodDatabaseType, { hostname: `${hostPrefix}${prodDatabaseType}`, databaseName }),
@@ -58,7 +58,7 @@ export default class extends BaseApplicationGenerator {
           addDatabaseEnvironment(application.dockerDeploymentEnvironment, application.dockerDeploymentServicePrefix);
         }
         if (application.cacheProviderRedis) {
-          // generator-jhipster gives the cache environment to a Spring Boot application only.
+          // generator-jhipster gives the cache environment to the JHipster reference application only.
           mutateData(dockerApplicationEnvironment, {
             JHIPSTER_CACHE_REDIS_SERVER: 'redis://redis:6379',
             JHIPSTER_CACHE_REDIS_CLUSTER: false,

@@ -48,20 +48,21 @@ endpoints:
   _%>
 datasources:
   default:
-    type: com.zaxxer.hikari.HikariDataSource
     url: ${JDBC_URL:`<%- prodJdbcUrl %>`}
-    username: "<%= dbUser %>"
-    password: "<%= dbPass %>"
+    username: ${JDBC_USERNAME:<%= dbUser %>}
+    password: ${JDBC_PASSWORD:<%= dbPass %>}
     driverClassName: "<%= dbInfo.driver %>"
     autoCommit: false
-    hikari:
-      poolName: Hikari
-      maximum-pool-size: 10
-      data-source-properties:
-        cachePrepStmts: true
-        prepStmtCacheSize: 250
-        prepStmtCacheSqlLimit: 2048
-        useServerPrepStmts: true
+    # The settings of the connection pool are the ones of HikariConfig, under the data source
+    pool-name: Hikari
+    maximum-pool-size: 10
+  <%_ if (prodDatabaseTypeMysql || prodDatabaseTypeMariadb) { _%>
+    data-source-properties:
+      cachePrepStmts: true
+      prepStmtCacheSize: 250
+      prepStmtCacheSqlLimit: 2048
+      useServerPrepStmts: true
+  <%_ } _%>
 <%_ } _%>
 ---
 jpa:
@@ -71,7 +72,6 @@ jpa:
 <%_ if (['ehcache', 'caffeine', 'hazelcast', 'infinispan', 'memcached', 'redis'].includes(cacheProvider)) { _%>
         javax.cache.missing_cache_strategy: create
 <%_ } _%>
-        id.new_generator_mappings: true
         connection:
           provider_disables_autocommit: true
           autocommit: false
@@ -83,23 +83,15 @@ jpa:
           use_second_level_cache: false
 <%_ } _%>
         generate_statistics: false
-        show-sql: false
+        show_sql: false
 
 
 # Replace by 'prod, faker' to add the faker context and have sample data loaded in production
 liquibase:
   datasources:
     default:
-      async: true
       change-log: classpath:config/liquibase/master.xml
       contexts: prod
-mail:
-  host: localhost
-  port: 25
-  # username:
-  # password:
-thymeleaf:
-  cache: true
 
 # ===================================================================
 # To enable TLS in production, generate a certificate using:
@@ -144,9 +136,6 @@ micronaut:
 # ===================================================================
 
 jhipster:
-  http:
-    cache: # Used by the CachingHttpHeadersFilter
-      timeToLiveInDays: 1461
 <%_ if (['ehcache', 'caffeine', 'hazelcast', 'infinispan', 'memcached', 'redis'].includes(cacheProvider)) { _%>
   cache: # Cache configuration
   <%_ if (cacheProvider === 'ehcache') { _%>

@@ -18,10 +18,7 @@ export default class extends BaseApplicationGenerator {
         });
         if (application.buildToolMaven) {
           source.addMavenDefinition?.({
-            properties: [
-              { property: 'liquibase.version', value: application.javaDependencies.liquibase },
-              { property: 'jboss-logging.version', value: application.javaDependencies['jboss-logging'] },
-            ],
+            properties: [{ property: 'jboss-logging.version', value: application.javaDependencies['jboss-logging'] }],
             plugins: [
               {
                 groupId: 'org.liquibase',
@@ -30,30 +27,6 @@ export default class extends BaseApplicationGenerator {
               },
             ],
           });
-          if (application.databaseTypeSql && !application.reactive) {
-            source.addMavenDefinition?.({
-              dependencies: [
-                {
-                  groupId: 'org.liquibase.ext',
-                  artifactId: 'liquibase-hibernate7',
-                  scope: 'runtime',
-                  exclusions: {
-                    exclusion: {
-                      groupId: 'org.slf4j',
-                      artifactId: 'slf4j-simple',
-                    },
-                  },
-                },
-              ],
-              dependencyManagement: [
-                {
-                  groupId: 'org.liquibase.ext',
-                  artifactId: 'liquibase-hibernate7',
-                  version: '${liquibase.version}',
-                },
-              ],
-            });
-          }
         }
       },
       // Micronaut 5 uses Hibernate 7, generator-jhipster hardcodes liquibase-hibernate6.

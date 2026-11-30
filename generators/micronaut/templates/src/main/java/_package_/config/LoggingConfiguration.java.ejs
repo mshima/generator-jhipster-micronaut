@@ -18,7 +18,7 @@ import ch.qos.logback.core.spi.FilterReply;
 import <%=packageName%>.util.JHipsterProperties;
 import io.micronaut.context.annotation.Context;
 import io.micronaut.context.annotation.Property;
-import io.micronaut.runtime.server.EmbeddedServer;
+import io.micronaut.context.annotation.Value;
 import net.logstash.logback.appender.LogstashTcpSocketAppender;
 import net.logstash.logback.composite.ContextJsonProvider;
 import net.logstash.logback.composite.GlobalCustomFieldsJsonProvider;
@@ -60,11 +60,14 @@ public class LoggingConfiguration {
 
     private final JHipsterProperties jHipsterProperties;
 
-    public LoggingConfiguration(@Property(name = "micronaut.application.name") String appName,
-                                EmbeddedServer embeddedServer,
-                                JHipsterProperties jHipsterProperties) {
+    public LoggingConfiguration(
+        @Property(name = "micronaut.application.name") String appName,
+        @Value("${micronaut.server.port:-1}") String serverPort,
+        JHipsterProperties jHipsterProperties
+    ) {
         this.appName = appName;
-        this.serverPort = String.valueOf(embeddedServer.getPort());
+        // The configured port: read before the server starts, a random port (-1) has no value yet
+        this.serverPort = serverPort;
         this.jHipsterProperties = jHipsterProperties;
         if (this.jHipsterProperties.getLogging().isUseJsonFormat()) {
             addJsonConsoleAppender(context);

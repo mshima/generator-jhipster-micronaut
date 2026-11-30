@@ -40,7 +40,7 @@ export default class extends BaseApplicationGenerator {
               { groupId: 'tech.jhipster', artifactId: 'jhipster-framework', version: application.jhipsterDependenciesVersion },
               { groupId: 'org.apache.commons', artifactId: 'commons-lang3', version: javaDependencies['commons-lang3'] },
               { groupId: 'org.mockito', artifactId: 'mockito-core', scope: 'test' },
-              { groupId: 'org.zalando', artifactId: 'problem-violations', version: javaDependencies['problem-violations'] },
+              { groupId: 'org.zalando', artifactId: 'problem' },
             ],
           },
           {
@@ -91,15 +91,12 @@ export default class extends BaseApplicationGenerator {
       },
       sqlDependencies({ application, source }) {
         if (application.databaseTypeSql) {
-          source.addMavenDefinition?.(
-            getImperativeMavenDefinition({ javaDependencies: { hibernate: application.javaManagedProperties['hibernate.version'] } }),
-          );
+          source.addMavenDefinition?.(getImperativeMavenDefinition());
           source.addMavenDefinition?.(getCommonMavenDefinition());
         }
       },
       addDependencies({ application, source }) {
-        const { javaDependencies, javaManagedProperties } = application;
-        const hibernateVersion = javaManagedProperties?.['hibernate.version'];
+        const { javaDependencies } = application;
 
         source.addJavaDefinitions(
           {
@@ -126,11 +123,6 @@ export default class extends BaseApplicationGenerator {
               {
                 groupId: 'io.micronaut.data',
                 artifactId: 'micronaut-data-hibernate-jpa',
-                exclusions: [{ groupId: 'io.micronaut', artifactId: 'micronaut-jdbc' }],
-              },
-              {
-                groupId: 'io.micronaut.data',
-                artifactId: 'micronaut-data-jdbc',
                 exclusions: [{ groupId: 'io.micronaut', artifactId: 'micronaut-jdbc' }],
               },
               { groupId: 'io.micronaut.email', artifactId: 'micronaut-email-javamail' },
@@ -275,14 +267,7 @@ export default class extends BaseApplicationGenerator {
           },
           {
             condition: application.cacheProvider === 'ehcache',
-            dependencies: [
-              { groupId: 'org.ehcache', artifactId: 'ehcache' },
-              { groupId: 'io.micronaut.cache', artifactId: 'micronaut-cache-ehcache' },
-            ],
-          },
-          {
-            condition: application.cacheProvider === 'caffeine',
-            dependencies: [{ groupId: 'io.micronaut.cache', artifactId: 'micronaut-cache-caffeine' }],
+            dependencies: [{ groupId: 'org.ehcache', artifactId: 'ehcache' }],
           },
         );
 
@@ -314,12 +299,13 @@ export default class extends BaseApplicationGenerator {
           // SQL Gradle-specific dependencies
           if (application.databaseTypeSql) {
             source.addGradleDependencies([
-              { groupId: 'org.hibernate.orm', artifactId: 'hibernate-core', version: hibernateVersion, scope: 'implementation' },
+              { groupId: 'org.hibernate.orm', artifactId: 'hibernate-core', scope: 'implementation' },
               { groupId: 'com.zaxxer', artifactId: 'HikariCP', scope: 'implementation' },
+              // The platform is not applied to the annotation processors: the version of Hibernate of the platform
               {
                 groupId: 'org.hibernate.orm',
                 artifactId: 'hibernate-processor',
-                version: hibernateVersion,
+                version: application.javaManagedProperties['hibernate.version'],
                 scope: 'annotationProcessor',
               },
               // jaxb-runtime is also needed as annotationProcessor for SQL main sources
@@ -334,12 +320,7 @@ export default class extends BaseApplicationGenerator {
 
           // Gradle-specific hibernate-jcache
           if (application.enableHibernateCache && ['redis', 'ehcache', 'caffeine', 'hazelcast'].includes(application.cacheProvider)) {
-            source.addGradleDependency({
-              groupId: 'org.hibernate.orm',
-              artifactId: 'hibernate-jcache',
-              version: hibernateVersion,
-              scope: 'implementation',
-            });
+            source.addGradleDependency({ groupId: 'org.hibernate.orm', artifactId: 'hibernate-jcache', scope: 'implementation' });
           }
 
           // Gradle database drivers (handled separately for Maven in sqlDependencies via getDatabaseDriverForDatabase)

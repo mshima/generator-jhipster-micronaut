@@ -16,13 +16,6 @@
  See the License for the specific language governing permissions and
  limitations under the License.
 -%>
-configurations {
-    developmentOnly
-    runtimeClasspath {
-        extendsFrom developmentOnly
-    }
-}
-
 dependencies {
     <%_ if (devDatabaseType === 'h2Disk' || devDatabaseType === 'h2Memory') { _%>
     implementation "com.h2database:h2"
@@ -38,7 +31,6 @@ if (project.hasProperty("tls")) {
 }
 
 tasks.withType(JavaExec) {
-    classpath += configurations.developmentOnly
     jvmArgs('-XX:TieredStopAtLevel=1', '-Dcom.sun.management.jmxremote')
     if (System.getProperty("micronaut.environments")) {
         jvmArgs += '-Dmicronaut.environments=' + profiles + ',' + System.getProperty("micronaut.environments")

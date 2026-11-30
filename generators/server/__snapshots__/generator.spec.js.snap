@@ -215,9 +215,6 @@ exports[`SubGenerator server of micronaut JHipster blueprint > run > should succ
   "src/main/java/com/mycompany/myapp/service/InvalidPasswordException.java": {
     "stateCleared": "modified",
   },
-  "src/main/java/com/mycompany/myapp/service/MailSenderFactory.java": {
-    "stateCleared": "modified",
-  },
   "src/main/java/com/mycompany/myapp/service/MailService.java": {
     "stateCleared": "modified",
   },
@@ -371,9 +368,6 @@ exports[`SubGenerator server of micronaut JHipster blueprint > run > should succ
   "src/main/resources/application.yml": {
     "stateCleared": "modified",
   },
-  "src/main/resources/bootstrap.yml": {
-    "stateCleared": "modified",
-  },
   "src/main/resources/config/liquibase/changelog/00000000000000_initial_schema.xml": {
     "stateCleared": "modified",
   },
@@ -387,6 +381,9 @@ exports[`SubGenerator server of micronaut JHipster blueprint > run > should succ
     "stateCleared": "modified",
   },
   "src/main/resources/config/liquibase/master.xml": {
+    "stateCleared": "modified",
+  },
+  "src/main/resources/config/tls/keystore.p12": {
     "stateCleared": "modified",
   },
   "src/main/resources/i18n/messages.properties": {
@@ -413,6 +410,9 @@ exports[`SubGenerator server of micronaut JHipster blueprint > run > should succ
   "src/main/resources/views/mail/testEmail.html": {
     "stateCleared": "modified",
   },
+  "src/test/java/com/mycompany/myapp/config/CacheConfigurationIT.java": {
+    "stateCleared": "modified",
+  },
   "src/test/java/com/mycompany/myapp/config/CorsController.java": {
     "stateCleared": "modified",
   },
@@ -423,6 +423,12 @@ exports[`SubGenerator server of micronaut JHipster blueprint > run > should succ
     "stateCleared": "modified",
   },
   "src/test/java/com/mycompany/myapp/config/JsonTypesConfigurationTest.java": {
+    "stateCleared": "modified",
+  },
+  "src/test/java/com/mycompany/myapp/config/LoggingConfigurationIT.java": {
+    "stateCleared": "modified",
+  },
+  "src/test/java/com/mycompany/myapp/config/TlsIT.java": {
     "stateCleared": "modified",
   },
   "src/test/java/com/mycompany/myapp/domain/AssertUtils.java": {
@@ -447,6 +453,9 @@ exports[`SubGenerator server of micronaut JHipster blueprint > run > should succ
     "stateCleared": "modified",
   },
   "src/test/java/com/mycompany/myapp/security/jwt/JWTFilterTest.java": {
+    "stateCleared": "modified",
+  },
+  "src/test/java/com/mycompany/myapp/service/MailConfigurationIT.java": {
     "stateCleared": "modified",
   },
   "src/test/java/com/mycompany/myapp/service/MailServiceIT.java": {
@@ -492,9 +501,6 @@ exports[`SubGenerator server of micronaut JHipster blueprint > run > should succ
     "stateCleared": "modified",
   },
   "src/test/resources/application-test.yml": {
-    "stateCleared": "modified",
-  },
-  "src/test/resources/bootstrap-test.yml": {
     "stateCleared": "modified",
   },
   "src/test/resources/i18n/messages_en.properties": {

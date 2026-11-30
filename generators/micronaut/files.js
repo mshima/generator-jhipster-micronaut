@@ -58,11 +58,11 @@ export const serverFiles = {
   ],
   serverMicroserviceAndGateway: [
     javaMainResourceTemplatesBlock({
-      condition: generator => generator.serviceDiscoveryType,
+      condition: generator => generator.serviceDiscoveryAny,
       templates: [{ file: 'bootstrap.yml' }],
     }),
     javaTestResourceTemplatesBlock({
-      condition: generator => generator.serviceDiscoveryType,
+      condition: generator => generator.serviceDiscoveryAny,
       templates: [{ file: 'bootstrap-test.yml' }],
     }),
   ],
@@ -179,6 +179,8 @@ export const serverFiles = {
         'config/CorsTest.java',
         'config/CorsWithoutOriginsTest.java',
         'config/JsonTypesConfigurationTest.java',
+        'config/LoggingConfigurationIT.java',
+        'config/TlsIT.java',
       ],
     }),
   ],
@@ -214,7 +216,6 @@ export const serverFiles = {
       templates: [
         { file: 'settings.gradle' },
         { file: 'gradle.properties' },
-        { file: 'gradle/docker.gradle' },
         { file: 'gradle/micronaut.gradle' },
         { file: 'gradle/profile_dev.gradle' },
         { file: 'gradle/profile_prod.gradle' },

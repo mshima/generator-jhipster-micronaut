@@ -1,0 +1,49 @@
+package <%= packageName %>.config;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+<%_ if (cacheProvider === 'redis') { _%>
+import <%= packageName %>.RedisTestContainerExtension;
+<%_ } _%>
+import io.micronaut.context.annotation.Property;
+import io.micronaut.http.HttpRequest;
+import io.micronaut.http.HttpResponse;
+import io.micronaut.http.HttpStatus;
+import io.micronaut.http.client.annotation.Client;
+import io.micronaut.runtime.server.EmbeddedServer;
+import io.micronaut.rxjava3.http.client.Rx3HttpClient;
+import io.micronaut.test.extensions.junit5.annotation.MicronautTest;
+import jakarta.inject.Inject;
+import org.junit.jupiter.api.Test;
+<%_ if (cacheProvider === 'redis') { _%>
+import org.junit.jupiter.api.extension.ExtendWith;
+<%_ } _%>
+
+/**
+ * Integration tests of the tls environment: the application answers over HTTPS, with the sample keystore.
+ */
+<%_ if (cacheProvider === 'redis') { _%>
+@ExtendWith(RedisTestContainerExtension.class)
+<%_ } _%>
+@MicronautTest(environments = "tls")
+@Property(name = "micronaut.server.ssl.port", value = "-1")
+@Property(name = "micronaut.http.client.ssl.insecure-trust-all-certificates", value = "true")
+public class TlsIT {
+
+    @Inject
+    EmbeddedServer embeddedServer;
+
+    @Inject
+    @Client("/")
+    Rx3HttpClient client;
+
+    @Test
+    public void answersOverHttps() {
+        String protocol = embeddedServer.getURL().getProtocol();
+        assertThat(protocol).isEqualTo("https");
+
+        HttpResponse<?> response = client.exchange(HttpRequest.GET("/management/info")).blockingFirst();
+
+        assertThat(response.status().getCode()).isEqualTo(HttpStatus.OK.getCode());
+    }
+}

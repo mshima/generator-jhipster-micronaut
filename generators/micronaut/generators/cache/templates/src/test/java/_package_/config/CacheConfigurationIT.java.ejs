@@ -1,0 +1,78 @@
+package <%= packageName %>.config;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+<%_ if (cacheProvider === 'redis') { _%>
+import <%= packageName %>.RedisTestContainerExtension;
+<%_ } _%>
+<%_ if (cacheProvider === 'hazelcast') { _%>
+import <%= packageName %>.util.JHipsterProperties;
+<%_ } _%>
+import io.micronaut.context.ApplicationContext;
+import io.micronaut.context.env.Environment;
+import io.micronaut.runtime.server.EmbeddedServer;
+<%_ if (cacheProvider === 'hazelcast') { _%>
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.TimeUnit;
+<%_ } _%>
+import javax.cache.CacheManager;
+<%_ if (cacheProvider === 'hazelcast') { _%>
+import javax.cache.configuration.CompleteConfiguration;
+import javax.cache.expiry.Duration;
+<%_ } _%>
+import org.junit.jupiter.api.Test;
+<%_ if (cacheProvider === 'redis') { _%>
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.redisson.api.RedissonClient;
+<%_ } _%>
+
+/**
+ * Integration tests of {@link CacheConfiguration}: the caches of the application and what it closes when it stops.
+ */
+<%_ if (cacheProvider === 'redis') { _%>
+@ExtendWith(RedisTestContainerExtension.class)
+<%_ } _%>
+public class CacheConfigurationIT {
+
+    @Test
+    public void cachesAreClosedWithTheApplication() {
+        EmbeddedServer server = ApplicationContext.run(EmbeddedServer.class, Environment.TEST);
+        CacheManager cacheManager = server.getApplicationContext().getBean(CacheManager.class);
+<%_ if (cacheProvider === 'redis') { _%>
+        RedissonClient redissonClient = server.getApplicationContext().getBean(RedissonClient.class);
+<%_ } _%>
+
+        server.getApplicationContext().close();
+
+        assertThat(cacheManager.isClosed()).isTrue();
+<%_ if (cacheProvider === 'redis') { _%>
+        assertThat(redissonClient.isShutdown()).isTrue();
+<%_ } _%>
+    }
+<%_ if (cacheProvider === 'hazelcast') { _%>
+
+    @Test
+    public void cachesExpireAfterTheirTimeToLive() {
+        try (EmbeddedServer server = ApplicationContext.run(EmbeddedServer.class, Environment.TEST)) {
+            CacheManager cacheManager = server.getApplicationContext().getBean(CacheManager.class);
+            int timeToLiveSeconds = server
+                .getApplicationContext()
+                .getBean(JHipsterProperties.class)
+                .getCache()
+                .getHazelcast()
+                .getTimeToLiveSeconds();
+            List<String> cacheNames = new ArrayList<>();
+            cacheManager.getCacheNames().forEach(cacheNames::add);
+
+            assertThat(cacheNames).isNotEmpty();
+            for (String cacheName : cacheNames) {
+                CompleteConfiguration<?, ?> configuration = cacheManager.getCache(cacheName).getConfiguration(CompleteConfiguration.class);
+                assertThat(configuration.getExpiryPolicyFactory().create().getExpiryForCreation())
+                    .as(cacheName)
+                    .isEqualTo(new Duration(TimeUnit.SECONDS, timeToLiveSeconds));
+            }
+        }
+    }
+<%_ } _%>
+}

@@ -16,8 +16,6 @@
  See the License for the specific language governing permissions and
  limitations under the License.
 -%>
-apply plugin: 'application'
-
 graalvmNative.toolchainDetection = false
 
 application {
@@ -30,6 +28,8 @@ micronaut {
     processing {
         incremental true
         annotations "<%= packageName %>.*"
+        group project.group
+        module project.name
     }
 }
 
@@ -41,27 +41,12 @@ if (project.hasProperty("prod")) {
     apply from: "gradle/profile_dev.gradle"
 }
 
-if (project.hasProperty("war")) {
-    apply from: "gradle/war.gradle"
-}
-<%_ if (serviceDiscoveryType || applicationTypeGateway || applicationTypeMicroservice || applicationType === 'uaa') { _%>
-
-if (project.hasProperty("zipkin")) {
-    apply from: "gradle/zipkin.gradle"
-}
-<%_ } _%>
-
 defaultTasks "run"
 
 tasks.withType(JavaCompile) {
     options.encoding = "UTF-8"
     options.compilerArgs.addAll([
         '-parameters',
-        // enables incremental compilation
-        '-Amicronaut.processing.incremental=true',
-        '-Amicronaut.processing.annotations=<%= packageName %>.*',
-        "-Amicronaut.processing.group=$project.group",
-        "-Amicronaut.processing.module=$project.name",
         // The OpenAPI file /v3/api-docs answers
         '-Amicronaut.openapi.filename=openapi',
     ])

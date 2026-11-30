@@ -35,9 +35,6 @@ exports[`SubGenerator micronaut:user-management of micronaut JHipster blueprint 
   "src/main/java/com/mycompany/myapp/service/InvalidPasswordException.java": {
     "stateCleared": "modified",
   },
-  "src/main/java/com/mycompany/myapp/service/MailSenderFactory.java": {
-    "stateCleared": "modified",
-  },
   "src/main/java/com/mycompany/myapp/service/MailService.java": {
     "stateCleared": "modified",
   },
@@ -105,6 +102,9 @@ exports[`SubGenerator micronaut:user-management of micronaut JHipster blueprint 
     "stateCleared": "modified",
   },
   "src/test/java/com/mycompany/myapp/security/DomainUserDetailsServiceIT.java": {
+    "stateCleared": "modified",
+  },
+  "src/test/java/com/mycompany/myapp/service/MailConfigurationIT.java": {
     "stateCleared": "modified",
   },
   "src/test/java/com/mycompany/myapp/service/MailServiceIT.java": {

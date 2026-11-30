@@ -2,7 +2,7 @@ import os from 'os';
 
 import chalk from 'chalk';
 import { createNeedleCallback } from 'generator-jhipster/generators/base-core/support';
-import { addJavaAnnotation } from 'generator-jhipster/generators/java/support';
+import { addJavaAnnotation, createKeyStore } from 'generator-jhipster/generators/java/support';
 import { parseMavenPom } from 'generator-jhipster/generators/java-simple-application/generators/maven/support';
 import BaseApplicationGenerator from 'generator-jhipster/generators/server';
 import { createBase64Secret } from 'generator-jhipster/utils';
@@ -133,12 +133,6 @@ export default class extends BaseApplicationGenerator {
         application.javaDependencies.liquibase = application.javaManagedProperties['liquibase.version'];
         // Required by Liquibase generator due to liquibase-maven-plugin
         application.javaDependencies.h2 = application.javaManagedProperties['h2.version'];
-
-        // Used by getImperativeMavenDefinition for annotation processor.
-        application.javaDependencies.hibernate = application.javaManagedProperties['hibernate.version'];
-
-        // Used by micronaut-cache.
-        application.javaDependencies.ehcache = application.javaManagedProperties['ehcache.version'];
       },
     });
   }
@@ -173,6 +167,18 @@ export default class extends BaseApplicationGenerator {
   get [BaseApplicationGenerator.WRITING]() {
     return this.asWritingTaskGroup({
       ...writeFiles.call(this),
+      generateKeyStore({ application }) {
+        // The self-signed sample KeyStore of the tls environment, written once: its password is public.
+        const keyStoreFile = this.destinationPath(`${application.srcMainResources}config/tls/keystore.p12`);
+        if (this.fs.exists(keyStoreFile)) {
+          this.writeDestination(keyStoreFile, this.fs.read(keyStoreFile, { raw: true }), { metadata: { writeOnce: true } });
+        } else {
+          const creationTimestamp = this.options.reproducibleSecrets ? this.jhipsterConfig.creationTimestamp : undefined;
+          this.writeDestination(keyStoreFile, createKeyStore({ packageName: application.packageName, creationTimestamp }), {
+            metadata: { writeOnce: true },
+          });
+        }
+      },
     });
   }
 
@@ -242,6 +248,16 @@ export default class extends BaseApplicationGenerator {
 
   get [BaseApplicationGenerator.POST_WRITING_ENTITIES]() {
     return this.asPostWritingEntitiesTaskGroup({
+      removeJibAnsiEnvironment({ application }) {
+        // After the writes of jib (postWriting): a variable of the JHipster reference application, which this one does not read
+        if (application.buildToolMaven) {
+          this.editFile('pom.xml', content => content.replace(/\n\s*<SPRING_OUTPUT_ANSI_ENABLED>ALWAYS<\/SPRING_OUTPUT_ANSI_ENABLED>/, ''));
+        } else if (application.buildToolGradle) {
+          this.editFile('buildSrc/src/main/groovy/jhipster.docker-conventions.gradle', content =>
+            content.replace(/\n\s*SPRING_OUTPUT_ANSI_ENABLED: "ALWAYS",/, ''),
+          );
+        }
+      },
       customizeMapstruct({ entities, application }) {
         for (const entity of entities.filter(entity => !entity.skipServer && !entity.builtIn && entity.dtoMapstruct)) {
           this.editFile(
@@ -262,7 +278,7 @@ public class`,
           );
 
           const hasUserRelationship = entity.relationships.find(({ otherEntity }) => otherEntity === application.user);
-          let replacement = 'componentModel = "jsr330"';
+          let replacement = 'componentModel = MappingConstants.ComponentModel.JAKARTA';
           if (hasUserRelationship) {
             replacement += ', uses = UserMapper.class';
           }
