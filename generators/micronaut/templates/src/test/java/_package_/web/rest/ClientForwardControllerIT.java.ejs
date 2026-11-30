@@ -1,11 +1,13 @@
-package <%=packageName%>.web.rest;
+package <%= packageName %>.web.rest;
 
 <%_ if (cacheProvider === 'redis') { _%>
 import <%= packageName %>.RedisTestContainerExtension;
 <%_ } _%>
-import <%=packageName%>.<%= mainClass %>;
+import <%= packageName %>.<%= mainClass %>;
+import static <%= packageName %>.test.util.TestUtil.exchange;
 import io.micronaut.context.annotation.Property;
 import io.micronaut.context.annotation.Requires;
+import io.micronaut.context.annotation.Value;
 import io.micronaut.http.HttpRequest;
 import io.micronaut.http.HttpResponse;
 import io.micronaut.http.HttpStatus;
@@ -17,6 +19,7 @@ import io.micronaut.http.client.annotation.Client;
 import io.micronaut.security.annotation.Secured;
 import io.micronaut.security.rules.SecurityRule;
 import io.micronaut.test.extensions.junit5.annotation.MicronautTest;
+import <%= packageName %>.security.TestAuthenticationFetcher;
 import org.junit.jupiter.api.Test;
 <%_ if (cacheProvider === 'redis') { _%>
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -26,7 +29,8 @@ import jakarta.inject.Inject;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Integration tests for the {@link <%=packageName%>.web.rest.ClientForwardController} REST controller.
+ * Integration tests for the {@link <%= packageName %>.web.rest.ClientForwardController} REST controller: a path of
+ * the client answers its {@code index.html} (of the tests).
  */
 <%_ if (cacheProvider === 'redis') { _%>
 @ExtendWith(RedisTestContainerExtension.class)
@@ -35,8 +39,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Property(name = "spec.name", value = "ClientForwardControllerIT")
 public class ClientForwardControllerIT {
 
-    @Inject @Client("/")
+    @Inject
+    @Client("/")
     Rx3HttpClient client;
+
+    @Value("${jhipster.security.content-security-policy}")
+    String contentSecurityPolicy;
 
     @Test
     public void getBackendEndpoint() throws Exception {
@@ -47,21 +55,47 @@ public class ClientForwardControllerIT {
         assertThat(response.body()).isEqualTo("test");
     }
 
-//    @Test
-//    public void getClientEndpoint() throws Exception {
-//        HttpResponse response = client.exchange(HttpRequest.GET("/non-existant-mapping")).blockingFirst();
-//
-//        assertThat(response.status().getCode()).isEqualTo(HttpStatus.OK.getCode());
-//        assertThat(response.header("Content-Type")).isEqualTo(MediaType.TEXT_HTML);
-//    }
+    @Test
+    public void getClientEndpoint() throws Exception {
+        HttpResponse<String> response = exchange(client, HttpRequest.GET("/non-existant-mapping"), String.class);
 
-//    @Test
-//    public void getNestedClientEndpoint() throws Exception {
-//        HttpResponse response = client.exchange(HttpRequest.GET("/admin/user-management")).blockingFirst();
-//
-//        assertThat(response.status().getCode()).isEqualTo(HttpStatus.OK.getCode());
-//        assertThat(response.header("Content-Type")).isEqualTo(MediaType.TEXT_HTML);
-//    }
+        assertThat(response.status().getCode()).isEqualTo(HttpStatus.OK.getCode());
+        assertThat(response.header("Content-Type")).isEqualTo(MediaType.TEXT_HTML);
+        assertThat(response.body()).contains("client-forward-controller-it");
+    }
+
+    @Test
+    public void getNestedClientEndpoint() throws Exception {
+        HttpResponse<String> response = exchange(client, HttpRequest.GET("/admin/user-management"), String.class);
+
+        assertThat(response.status().getCode()).isEqualTo(HttpStatus.OK.getCode());
+        assertThat(response.header("Content-Type")).isEqualTo(MediaType.TEXT_HTML);
+    }
+
+    @Test
+    public void getClientEndpointOfALinkWithAQuery() throws Exception {
+        // The link of the activation e-mail
+        HttpResponse<String> response = exchange(client, HttpRequest.GET("/account/activate?key=12345678901234567890"), String.class);
+
+        assertThat(response.status().getCode()).isEqualTo(HttpStatus.OK.getCode());
+        assertThat(response.header("Content-Type")).isEqualTo(MediaType.TEXT_HTML);
+    }
+
+    @Test
+    public void clientEndpointHasTheSecurityHeaders() throws Exception {
+        HttpResponse<String> response = exchange(client, HttpRequest.GET("/admin/user-management"), String.class);
+
+        assertThat(response.header("Content-Security-Policy")).isEqualTo(contentSecurityPolicy);
+        assertThat(response.header("X-Frame-Options")).isEqualTo("SAMEORIGIN");
+    }
+
+    @Test
+    public void missingRouteOfTheApiIsNotForwarded() throws Exception {
+        HttpResponse<String> response = exchange(client, TestAuthenticationFetcher.asUser(HttpRequest.GET("/api/nothing")), String.class);
+
+        assertThat(response.status().getCode()).isEqualTo(HttpStatus.NOT_FOUND.getCode());
+        assertThat(response.header("Content-Type")).isEqualTo(MediaType.APPLICATION_JSON_PROBLEM);
+    }
 
     @Controller
     @Secured(SecurityRule.IS_ANONYMOUS)

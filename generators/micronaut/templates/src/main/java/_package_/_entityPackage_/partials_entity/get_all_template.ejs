@@ -29,7 +29,7 @@ _%>
         log.debug("REST request to get <%= entityClassPlural %> by criteria: {}", criteria);
         return <%= entityInstance %>QueryService.findByCriteria(criteria);
     <%_ } else { _%>
-    public HttpResponse<List<<%= instanceType %>>> getAll<%= entityClassPlural %>(HttpRequest request, @QueryCriteria <%= entityClass %>Criteria criteria, Pageable pageable) {
+    public HttpResponse<List<<%= instanceType %>>> getAll<%= entityClassPlural %>(HttpRequest<?> request, @QueryCriteria <%= entityClass %>Criteria criteria, Pageable pageable) {
         log.debug("REST request to get <%= entityClassPlural %> by criteria: {}", criteria);
         pageable = SortValidator.checkSortable(<%= persistClass %>.class, pageable, <%- sortEntityName %>);
         Page<<%= instanceType %>> page = <%= entityInstance %>QueryService.findByCriteria(criteria, pageable);
@@ -39,14 +39,14 @@ _%>
     }
 <%_ } else { _%>
     <%_ if (pagination === 'no') { _%>
-    public Iterable<<%= instanceType %>> getAll<%= entityClassPlural %>(HttpRequest request<% if (fieldsContainNoOwnerOneToOne) { %>, @Nullable String filter<% } %><% if (fieldsContainOwnerManyToMany) { %>, @Nullable Boolean eagerload<% } %>) {<%- include('get_all_stream_template', {viaService: viaService}); -%>
+    public Iterable<<%= instanceType %>> getAll<%= entityClassPlural %>(HttpRequest<?> request<% if (fieldsContainNoOwnerOneToOne) { %>, @Nullable String filter<% } %><% if (fieldsContainOwnerManyToMany) { %>, @Nullable Boolean eagerload<% } %>) {<%- include('get_all_stream_template', {viaService: viaService}); -%>
         log.debug("REST request to get all <%= entityClassPlural %>");<% if (viaService) { %>
         return <%= entityInstance %>Service.findAll();<% } else if (dto === 'mapstruct') { %>
         List<<%= persistClass %>> <%= entityInstancePlural %> = <%= entityInstance %>Repository.<% if (fieldsContainOwnerManyToMany) { %>findAllWithEagerRelationships()<% } else { %>findAll(Sort.of(Sort.Order.asc("<%= primaryKey.name %>")))<% } %>;
         return <%= entityListToDtoListReference %>(<%= entityInstancePlural %>);<% } else { %>
         return <%= entityInstance %>Repository.<% if (fieldsContainOwnerManyToMany) { %>findAllWithEagerRelationships()<% } else { %>findAll(Sort.of(Sort.Order.asc("<%= primaryKey.name %>")))<% } %>;<% } %>
     <%_ } if (pagination !== 'no') { _%>
-    public HttpResponse<List<<%= instanceType %>>> getAll<%= entityClassPlural %>(HttpRequest request, Pageable pageable<% if (fieldsContainNoOwnerOneToOne) { %>, @Nullable String filter<% } %><% if (fieldsContainOwnerManyToMany) { %>, @Nullable Boolean eagerload<% } %>) {<%- include('get_all_stream_template', {viaService: viaService}); -%>
+    public HttpResponse<List<<%= instanceType %>>> getAll<%= entityClassPlural %>(HttpRequest<?> request, Pageable pageable<% if (fieldsContainNoOwnerOneToOne) { %>, @Nullable String filter<% } %><% if (fieldsContainOwnerManyToMany) { %>, @Nullable Boolean eagerload<% } %>) {<%- include('get_all_stream_template', {viaService: viaService}); -%>
         log.debug("REST request to get a page of <%= entityClassPlural %>");
         pageable = SortValidator.checkSortable(<%= persistClass %>.class, pageable, <%- sortEntityName %>);
     <%_ if (viaService) { _%>

@@ -1,0 +1,38 @@
+package <%= packageName %>.security;
+
+import io.micronaut.core.annotation.Nullable;
+import io.micronaut.core.order.Ordered;
+import io.micronaut.http.HttpRequest;
+import io.micronaut.security.token.Claims;
+import io.micronaut.security.token.jwt.validator.GenericJwtClaimsValidator;
+import jakarta.inject.Singleton;
+import java.util.Date;
+
+/**
+ * Records on the request that its token expired, for the answer of its refusal: the claims of a token are validated
+ * once its signature is, so a token with this mark is one of the application (or of its identity provider). It never
+ * refuses a token itself: the validator of the expiration does.
+ */
+@Singleton
+public class ExpiredTokenClaimsValidator<T> implements GenericJwtClaimsValidator<T>, Ordered {
+
+    /** The attribute of a request whose token, of a valid signature, expired. */
+    public static final String EXPIRED = ExpiredTokenClaimsValidator.class.getName() + ".expired";
+
+    @Override
+    public boolean validate(Claims claims, @Nullable T request) {
+        if (
+            request instanceof HttpRequest<?> httpRequest &&
+            claims.get(Claims.EXPIRATION_TIME) instanceof Date expiration &&
+            expiration.before(new Date())
+        ) {
+            httpRequest.setAttribute(EXPIRED, Boolean.TRUE);
+        }
+        return true;
+    }
+
+    @Override
+    public int getOrder() {
+        return HIGHEST_PRECEDENCE;
+    }
+}

@@ -168,8 +168,8 @@ export default class extends BaseApplicationGenerator {
     return this.asWritingTaskGroup({
       ...writeFiles.call(this),
       generateKeyStore({ application }) {
-        // The self-signed sample KeyStore of the tls environment, written once: its password is public.
-        const keyStoreFile = this.destinationPath(`${application.srcMainResources}config/tls/keystore.p12`);
+        // The self-signed sample KeyStore of the tls-samples environment, written once: its password is public.
+        const keyStoreFile = this.destinationPath(`${application.srcMainResources}config/tls/keystore-samples.p12`);
         if (this.fs.exists(keyStoreFile)) {
           this.writeDestination(keyStoreFile, this.fs.read(keyStoreFile, { raw: true }), { metadata: { writeOnce: true } });
         } else {

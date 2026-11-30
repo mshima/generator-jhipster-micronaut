@@ -58,10 +58,17 @@
             beans.push({class: 'HttpHostResolver', instance: 'hostResolver'});
         }
     }
+    const parameters = beans.map(bean => `${bean.class} ${bean.instance}`);
+    const assignments = beans.map(bean => `this.${bean.instance} = ${bean.instance};`);
+    if (isController === true && !readOnly) {
+        // The name of the application in the alert headers, injected by the constructor
+        parameters.push('@Value("${jhipster.clientApp.name}") String applicationName');
+        assignments.unshift('this.applicationName = applicationName;');
+    }
 _%>
 
     <%= beans.map(bean => `private final ${bean.class} ${bean.instance};`).join('\n\n    ') %>
 
-    public <%= constructorName %>(<%= beans.map(bean => `${bean.class} ${bean.instance}`).join(', ') %>) {
-        <%= beans.map(bean => `this.${bean.instance} = ${bean.instance};`).join('\n        ') %>
+    public <%= constructorName %>(<%- parameters.join(', ') %>) {
+        <%- assignments.join('\n        ') %>
     }

@@ -25,7 +25,8 @@ import org.reactivestreams.Publisher;
 
 /**
  * Integration tests of the sensitivity of the management endpoints, without the access rules by path
- * ({@link PathSecurityRule}): only health, info and prometheus answer an anonymous request.
+ * ({@link PathSecurityRule}): only health, info and prometheus answer an anonymous request, and the others need the
+ * authority of an administrator ({@link SensitiveEndpointAuthorityRule}).
  */
 @MicronautTest
 @Property(name = "spec.name", value = "ManagementEndpointSensitivityIT")
@@ -41,6 +42,24 @@ public class ManagementEndpointSensitivityIT {
             HttpResponse<?> response = exchange(client, HttpRequest.GET(path));
 
             assertThat(response.status().getCode()).as(path).isEqualTo(HttpStatus.UNAUTHORIZED.getCode());
+        }
+    }
+
+    @Test
+    public void sensitiveEndpointIsRefusedToAUserWithoutTheAdminAuthority() {
+        for (String path : List.of("/management/env", "/management/loggers")) {
+            HttpResponse<?> response = exchange(client, TestAuthenticationFetcher.asUser(HttpRequest.GET(path)));
+
+            assertThat(response.status().getCode()).as(path).isEqualTo(HttpStatus.FORBIDDEN.getCode());
+        }
+    }
+
+    @Test
+    public void sensitiveEndpointAnswersAnAdministrator() {
+        for (String path : List.of("/management/env", "/management/loggers")) {
+            HttpResponse<?> response = exchange(client, TestAuthenticationFetcher.asAdmin(HttpRequest.GET(path)));
+
+            assertThat(response.status().getCode()).as(path).isEqualTo(HttpStatus.OK.getCode());
         }
     }
 

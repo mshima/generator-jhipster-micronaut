@@ -25,7 +25,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 <%_ if (cacheProvider === 'redis') { _%>
 @ExtendWith(RedisTestContainerExtension.class)
 <%_ } _%>
-@MicronautTest(environments = "tls")
+@MicronautTest(environments = { "tls", "tls-samples" })
 @Property(name = "micronaut.server.ssl.port", value = "-1")
 @Property(name = "micronaut.http.client.ssl.insecure-trust-all-certificates", value = "true")
 public class TlsIT {

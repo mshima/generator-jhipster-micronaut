@@ -30,12 +30,12 @@ public class AuthorityResource {
 
     private static final String ENTITY_NAME = "adminAuthority";
 
-    @Value("${jhipster.clientApp.name}")
-    private String applicationName;
+    private final String applicationName;
 
     private final AuthorityRepository authorityRepository;
 
-    public AuthorityResource(AuthorityRepository authorityRepository) {
+    public AuthorityResource(AuthorityRepository authorityRepository, @Value("${jhipster.clientApp.name}") String applicationName) {
+        this.applicationName = applicationName;
         this.authorityRepository = authorityRepository;
     }
 
@@ -47,7 +47,7 @@ public class AuthorityResource {
      * @throws URISyntaxException if the Location URI syntax is incorrect.
      */
     @Post
-    @ExecuteOn(TaskExecutors.IO)
+    @ExecuteOn(TaskExecutors.BLOCKING)
     public HttpResponse<Authority> createAuthority(@Valid @Body Authority authority) throws URISyntaxException {
         log.debug("REST request to save Authority : {}", authority);
         if (authorityRepository.existsById(authority.getName())) {
@@ -67,7 +67,7 @@ public class AuthorityResource {
      * @return the {@link HttpResponse} with status {@code 200 (OK)} and the list of authorities in body.
      */
     @Get
-    @ExecuteOn(TaskExecutors.IO)
+    @ExecuteOn(TaskExecutors.BLOCKING)
     public List<Authority> getAllAuthorities() {
         log.debug("REST request to get all Authorities");
         return authorityRepository.findAll();
@@ -80,7 +80,7 @@ public class AuthorityResource {
      * @return the {@link HttpResponse} with status {@code 200 (OK)} and with body the authority, or with status {@code 404 (Not Found)}.
      */
     @Get("/{id}")
-    @ExecuteOn(TaskExecutors.IO)
+    @ExecuteOn(TaskExecutors.BLOCKING)
     public Optional<Authority> getAuthority(@PathVariable String id) {
         log.debug("REST request to get Authority : {}", id);
         return authorityRepository.findById(id);
@@ -93,7 +93,7 @@ public class AuthorityResource {
      * @return the {@link HttpResponse} with status {@code 204 (NO_CONTENT)}.
      */
     @Delete("/{id}")
-    @ExecuteOn(TaskExecutors.IO)
+    @ExecuteOn(TaskExecutors.BLOCKING)
     public HttpResponse<Void> deleteAuthority(@PathVariable String id) {
         log.debug("REST request to delete Authority : {}", id);
         authorityRepository.deleteById(id);

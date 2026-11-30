@@ -118,6 +118,28 @@ public class UserJWTControllerIT {
     }
 
     @Test
+    public void testAuthorizeByALoginWithAnAt() throws Exception {
+        User atLogin = new User();
+        atLogin.setLogin("user-jwt-controller@login");
+        atLogin.setEmail("user-jwt-controller-at-login@example.com");
+        atLogin.setActivated(true);
+        atLogin.setPassword(passwordEncoder.encode("test"));
+        atLogin = userRepository.saveAndFlush(atLogin);
+        try {
+            LoginVM login = new LoginVM();
+            login.setUsername("user-jwt-controller@login");
+            login.setPassword("test");
+
+            HttpResponse<Map<String, String>> response = exchange(client, HttpRequest.POST("/api/authenticate", login), TOKEN);
+
+            assertThat(response.status().getCode()).isEqualTo(HttpStatus.OK.getCode());
+            assertThat(response.body().get("id_token")).isNotEmpty();
+        } finally {
+            userRepository.deleteById(atLogin.getId());
+        }
+    }
+
+    @Test
     public void testAuthorizeFails() throws Exception {
         LoginVM login = new LoginVM();
         login.setUsername("wrong-user");

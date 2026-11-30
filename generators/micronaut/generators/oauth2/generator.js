@@ -13,12 +13,8 @@ export default class extends BaseApplicationGenerator {
         await this.writeFiles({
           blocks: [
             javaMainPackageTemplatesBlock({
-              // The access tokens of the identity provider: their roles, their audience, no validation by the user info.
-              templates: [
-                'security/oauth2/AudienceValidator.java',
-                'security/oauth2/ClaimsRolesFinder.java',
-                'security/oauth2/UserInfoTokenValidationFactory.java',
-              ],
+              // The access tokens of the identity provider: their roles, their audience.
+              templates: ['security/oauth2/AudienceValidator.java', 'security/oauth2/ClaimsRolesFinder.java'],
             }),
             javaTestPackageTemplatesBlock({
               templates: ['security/oauth2/AccessTokenIT.java', 'security/oauth2/AudienceValidatorTest.java'],
@@ -42,6 +38,7 @@ export default class extends BaseApplicationGenerator {
                 'security/JHipsterEndSessionEndpoint.java',
                 'security/Logout.java',
                 'security/oauth2/CallbackStateFilter.java',
+                'security/CsrfCookieSecureListener.java',
                 'security/LoginCookieCsrfTokenResolver.java',
                 'security/LoginCookieCsrfTokenValidator.java',
                 'web/rest/AccountResource.java',

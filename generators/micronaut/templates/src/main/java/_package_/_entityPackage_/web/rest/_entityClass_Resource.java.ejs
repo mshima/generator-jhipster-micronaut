@@ -154,8 +154,7 @@ _%>
 
     private static final String ENTITY_NAME = "<%= entityName %>";
 
-    @Value("${jhipster.clientApp.name}")
-    private String applicationName;
+    private final String applicationName;
 <%_ } _%>
 <%_ const instanceType = (dto === 'mapstruct') ? dtoClass : persistClass;
     const instanceName = (dto === 'mapstruct') ? dtoInstance : persistInstance;
@@ -174,7 +173,7 @@ _%><%- include('../../partials_entity/inject_template', {viaService: viaService,
   <%_ } else { _%>
     @Post("/<%= entityApiUrl %>")
   <%_ } _%>
-    @ExecuteOn(TaskExecutors.IO)
+    @ExecuteOn(TaskExecutors.BLOCKING)
     public HttpResponse<<%= instanceType %>> create<%= entityClass %>(@Valid @Body <%= instanceType %> <%= instanceName %>) throws URISyntaxException {
         log.debug("REST request to save <%= entityClass %> : {}", <%= instanceName %>);
   <%_ if (primaryKey.autoGenerate) { _%>
@@ -209,7 +208,7 @@ _%><%- include('../../partials_entity/inject_template', {viaService: viaService,
      * @throws URISyntaxException if the Location URI syntax is incorrect.
      */
     @Put("/<%= entityApiUrl %>/{id}")
-    @ExecuteOn(TaskExecutors.IO)
+    @ExecuteOn(TaskExecutors.BLOCKING)
     public HttpResponse<<%= instanceType %>> update<%= entityClass %>(@Valid @Body <%= instanceType %> <%= instanceName %>, @PathVariable <%= primaryKey.type %> id) throws URISyntaxException {
         log.debug("REST request to update <%= entityClass %> : {}", <%= instanceName %>);
         if (<%= instanceName %>.get<%= primaryKey.nameCapitalized %>() == null) {
@@ -235,8 +234,8 @@ _%><%- include('../../partials_entity/inject_template', {viaService: viaService,
      * @return the {@link HttpResponse} with status {@code 200 (OK)} and with body the updated <%= instanceName %>,
      * or with status {@code 400 (Bad Request)} if the <%= instanceName %> is not valid or is not found.
      */
-    @Patch(value = "/<%= entityApiUrl %>/{id}", consumes = { MediaType.APPLICATION_JSON, "application/merge-patch+json" })
-    @ExecuteOn(TaskExecutors.IO)
+    @Patch(value = "/<%= entityApiUrl %>/{id}", consumes = { MediaType.APPLICATION_JSON, MediaType.APPLICATION_JSON_MERGE_PATCH })
+    @ExecuteOn(TaskExecutors.BLOCKING)
     public HttpResponse<<%= instanceType %>> partialUpdate<%= entityClass %>(@PathVariable <%= primaryKey.type %> id, @Body ObjectNode <%= instanceName %>) {
         log.debug("REST request to partial update <%= entityClass %> partially : {}, {}", id, <%= instanceName %>);
         JsonNode idNode = <%= instanceName %>.remove("<%= primaryKey.name %>");
@@ -297,7 +296,7 @@ _%><%- include('../../partials_entity/inject_template', {viaService: viaService,
      * @return the {@link HttpResponse} with status {@code 200 (OK)} and the list of <%= entityInstancePlural %> in body.
      */
     @Get("/<%= entityApiUrl %><% if (!jpaMetamodelFiltering && fieldsContainOwnerManyToMany) { _%>{?eagerload}<% } %>")
-    @ExecuteOn(TaskExecutors.IO)
+    @ExecuteOn(TaskExecutors.BLOCKING)
 <%_ if (databaseTypeSql && isUsingMapsId === true && !viaService) { _%>
     @ReadOnly
 <%_ } _%>
@@ -330,7 +329,7 @@ _%><%- include('../../partials_entity/inject_template', {viaService: viaService,
      * @return the {@link HttpResponse} with status {@code 200 (OK)} and with body the <%= instanceName %>, or with status {@code 404 (Not Found)}.
      */
     @Get("/<%= entityApiUrl %>/{id}")
-    @ExecuteOn(TaskExecutors.IO)
+    @ExecuteOn(TaskExecutors.BLOCKING)
 <%_ if (databaseTypeSql && isUsingMapsId === true && !viaService) { _%>
     @ReadOnly
 <%_ } _%>
@@ -347,11 +346,11 @@ _%><%- include('../../partials_entity/inject_template', {viaService: viaService,
      * @return the {@link HttpResponse} with status {@code 204 (NO_CONTENT)}.
      */
     @Delete("/<%= entityApiUrl %>/{id}")
-    @ExecuteOn(TaskExecutors.IO)
-    public HttpResponse delete<%= entityClass %>(@PathVariable <%= primaryKey.type %> id) {
+    @ExecuteOn(TaskExecutors.BLOCKING)
+    public HttpResponse<Void> delete<%= entityClass %>(@PathVariable <%= primaryKey.type %> id) {
         log.debug("REST request to delete <%= entityClass %> : {}", id);
 <%- include('../../partials_entity/delete_template', {viaService: viaService}); -%>
-        return HttpResponse.noContent().headers(headers -> HeaderUtil.createEntityDeletionAlert(headers, applicationName, <%= enableTranslation %>, ENTITY_NAME, id<% if (primaryKey.type !== 'String') { %>.toString()<% } %>));
+        return HttpResponse.<Void>noContent().headers(headers -> HeaderUtil.createEntityDeletionAlert(headers, applicationName, <%= enableTranslation %>, ENTITY_NAME, id<% if (primaryKey.type !== 'String') { %>.toString()<% } %>));
     }
 <%_ } _%>
 <%_ if (searchEngine === 'elasticsearch') { _%>

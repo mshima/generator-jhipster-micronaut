@@ -1,9 +1,11 @@
 package <%= packageName %>.web.rest.errors.handlers;
 
+<%_ if (authenticationTypeJwt || authenticationTypeOauth2) { _%>
+import <%= packageName %>.security.ExpiredTokenClaimsValidator;
+<%_ } _%>
 import <%= packageName %>.security.PathSecurityRule;
 <%_ if (authenticationTypeJwt || authenticationTypeOauth2) { _%>
 import <%= packageName %>.security.RequestFirewallFilter;
-import com.nimbusds.jwt.SignedJWT;
 <%_ } _%>
 import io.micronaut.context.annotation.Replaces;
 import io.micronaut.http.HttpHeaders;
@@ -17,16 +19,7 @@ import io.micronaut.http.server.util.HttpHostResolver;
 <%_ } _%>
 import io.micronaut.security.authentication.AuthorizationException;
 import io.micronaut.security.authentication.DefaultAuthorizationExceptionHandler;
-<%_ if (authenticationTypeJwt || authenticationTypeOauth2) { _%>
-import io.micronaut.security.token.jwt.signature.ReactiveSignatureConfiguration;
-import io.micronaut.security.token.jwt.signature.SignatureConfiguration;
-import io.reactivex.rxjava3.core.Flowable;
-<%_ } _%>
 import jakarta.inject.Singleton;
-<%_ if (authenticationTypeJwt || authenticationTypeOauth2) { _%>
-import java.util.Collection;
-import java.util.Date;
-<%_ } _%>
 import org.zalando.problem.Problem;
 import org.zalando.problem.Status;
 
@@ -52,17 +45,9 @@ public class ProblemRejectionHandler extends ProblemHandler implements Exception
     private static final String ERROR_URI = "error_uri=\"https://tools.ietf.org/html/rfc6750#section-3.1\"";
 
     private final HttpHostResolver hostResolver;
-    private final Collection<SignatureConfiguration> signatures;
-    private final Collection<ReactiveSignatureConfiguration<SignedJWT>> reactiveSignatures;
 
-    public ProblemRejectionHandler(
-        HttpHostResolver hostResolver,
-        Collection<SignatureConfiguration> signatures,
-        Collection<ReactiveSignatureConfiguration<SignedJWT>> reactiveSignatures
-    ) {
+    public ProblemRejectionHandler(HttpHostResolver hostResolver) {
         this.hostResolver = hostResolver;
-        this.signatures = signatures;
-        this.reactiveSignatures = reactiveSignatures;
     }
 
 <%_ } _%>
@@ -80,7 +65,9 @@ public class ProblemRejectionHandler extends ProblemHandler implements Exception
             if (PathSecurityRule.hasBearerToken(request) && request.getAttribute(RequestFirewallFilter.REFUSED).isEmpty()) {
                 challenge +=
                     "error=\"invalid_token\", error_description=\"" +
-                    (isExpired(request) ? "The access token expired" : "The access token is invalid") +
+                    (request.getAttribute(ExpiredTokenClaimsValidator.EXPIRED).isPresent()
+                        ? "The access token expired"
+                        : "The access token is invalid") +
                     "\", " +
                     ERROR_URI +
                     ", ";
@@ -99,33 +86,4 @@ public class ProblemRejectionHandler extends ProblemHandler implements Exception
         Problem problem = Problem.builder().withStatus(Status.FORBIDDEN).withDetail("Access Denied").build();
         return create(problem, request, exception);
     }
-<%_ if (authenticationTypeJwt || authenticationTypeOauth2) { _%>
-
-    /**
-     * Whether the token of a request is one of the application, by its signature (its secret, or the keys of the
-     * identity provider), that expired.
-     */
-    private boolean isExpired(HttpRequest<?> request) {
-        try {
-            SignedJWT jwt = SignedJWT.parse(request.getHeaders().get(HttpHeaders.AUTHORIZATION).substring(7).trim());
-            Date expiration = jwt.getJWTClaimsSet().getExpirationTime();
-            if (expiration == null || !expiration.before(new Date())) {
-                return false;
-            }
-            for (SignatureConfiguration signature : signatures) {
-                if (signature.supports(jwt.getHeader().getAlgorithm()) && signature.verify(jwt)) {
-                    return true;
-                }
-            }
-            for (ReactiveSignatureConfiguration<SignedJWT> signature : reactiveSignatures) {
-                if (Flowable.fromPublisher(signature.verify(jwt)).blockingFirst(false)) {
-                    return true;
-                }
-            }
-        } catch (Exception e) {
-            // Not a token of the application
-        }
-        return false;
-    }
-<%_ } _%>
 }

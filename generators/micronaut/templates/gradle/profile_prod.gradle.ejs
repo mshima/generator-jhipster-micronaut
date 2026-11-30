@@ -31,6 +31,12 @@ if (project.hasProperty("swagger")) {
     profiles += ",api-docs"
 }
 
+if (project.hasProperty("tls-samples")) {
+    profiles += ",tls,tls-samples"
+} else if (project.hasProperty("tls")) {
+    profiles += ",tls"
+}
+
 tasks.withType(JavaExec) {
 
     if (System.getProperty("micronaut.environments")) {

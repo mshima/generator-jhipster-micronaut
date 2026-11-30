@@ -30,7 +30,7 @@ public class ProblemHandler {
     protected static final String MESSAGE_KEY = "message";
     protected static final String PATH_KEY = "path";
 
-    public static final MediaType PROBLEM = MediaType.of("application/problem+json");
+    public static final MediaType PROBLEM = MediaType.APPLICATION_JSON_PROBLEM_TYPE;
 
     protected static void log(HttpStatus status, @Nullable Throwable exception) {
         if (exception == null) {

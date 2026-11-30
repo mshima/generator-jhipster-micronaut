@@ -88,6 +88,10 @@ micronaut:
       callback-uri: /oauth2/callback{/provider}
 ```
 
+  <%_ if (!applicationTypeMicroservice) { _%>
+Behind a proxy, the OAuth 2.0 login needs the forwarded headers turned on, with the hosts the proxy answers for: see `micronaut.server.host-resolution` in `src/main/resources/application.yml`.
+
+  <%_ } _%>
 <%_ } _%>
 
 <%_ if (enableSwaggerCodegen) { _%>
@@ -159,19 +163,6 @@ java -jar build/libs/*.jar
 <% if (!skipClient) { %>Then navigate to [http://localhost:<%= serverPort %>](http://localhost:<%= serverPort %>) in your browser.
 <% } %>
 Refer to [Using JHipster in production][] for more details.
-
-### Packaging as war
-
-To package your application as a war in order to deploy it to an application server, run:
-
-```
-<%_ if (buildToolMaven) { _%>
-./mvnw -Pprod,war clean verify
-<%_ } _%>
-<%_ if (buildToolGradle) { _%>
-./gradlew -Pprod -Pwar clean bootWar
-<%_ } _%>
-```
 
 ### JHipster Control Center
 

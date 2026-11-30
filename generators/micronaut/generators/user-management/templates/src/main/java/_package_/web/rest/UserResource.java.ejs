@@ -65,8 +65,7 @@ public class UserResource {
 
     private final Logger log = LoggerFactory.getLogger(UserResource.class);
 
-    @Value("${jhipster.client-app.name}")
-    private String applicationName;
+    private final String applicationName;
 
     private final UserService userService;
 
@@ -76,7 +75,14 @@ public class UserResource {
 
     private final HttpHostResolver hostResolver;
 
-    public UserResource(UserService userService, UserRepository userRepository, MailService mailService, HttpHostResolver hostResolver) {
+    public UserResource(
+        UserService userService,
+        UserRepository userRepository,
+        MailService mailService,
+        HttpHostResolver hostResolver,
+        @Value("${jhipster.clientApp.name}") String applicationName
+    ) {
+        this.applicationName = applicationName;
         this.userService = userService;
         this.userRepository = userRepository;
         this.mailService = mailService;
@@ -97,7 +103,7 @@ public class UserResource {
      */
     @Post("/users")
     @Secured(AuthoritiesConstants.ADMIN)
-    @ExecuteOn(TaskExecutors.IO)
+    @ExecuteOn(TaskExecutors.BLOCKING)
     public HttpResponse<User> createUser(@Valid @Body <%= user.adminUserDto %> userDTO) throws URISyntaxException {
         log.debug("REST request to save User : {}", userDTO);
 
@@ -130,7 +136,7 @@ public class UserResource {
      */
     @Put("/users/{login}")
     @Secured(AuthoritiesConstants.ADMIN)
-    @ExecuteOn(TaskExecutors.IO)
+    @ExecuteOn(TaskExecutors.BLOCKING)
     public HttpResponse<<%= user.adminUserDto %>> updateUser(
         @PathVariable @Pattern(regexp = Constants.LOGIN_REGEX) String login,
         @Valid @Body <%= user.adminUserDto %> userDTO
@@ -164,8 +170,8 @@ public class UserResource {
      */
     @Get("/users")
     @Secured(AuthoritiesConstants.ADMIN)
-    @ExecuteOn(TaskExecutors.IO)
-    public HttpResponse<List<<%= user.adminUserDto %>>> getAllUsers(HttpRequest request, Pageable pageable) {
+    @ExecuteOn(TaskExecutors.BLOCKING)
+    public HttpResponse<List<<%= user.adminUserDto %>>> getAllUsers(HttpRequest<?> request, Pageable pageable) {
         log.debug("REST request to get Users for admin: {}", pageable);
         pageable = SortValidator.checkSortable(User.class, pageable, "userManagement");
         final Page<<%= user.adminUserDto %>> page = userService.getAllManagedUsers(pageable);
@@ -182,7 +188,7 @@ public class UserResource {
      */
     @Get("/users/{login}")
     @Secured(AuthoritiesConstants.ADMIN)
-    @ExecuteOn(TaskExecutors.IO)
+    @ExecuteOn(TaskExecutors.BLOCKING)
     public Optional<<%= user.adminUserDto %>> getUser(@PathVariable @Pattern(regexp = Constants.LOGIN_REGEX) String login) {
         log.debug("REST request to get User : {}", login);
         return userService.getUserWithAuthoritiesByLogin(login)
@@ -197,11 +203,11 @@ public class UserResource {
      */
     @Delete("/users/{login}")
     @Secured(AuthoritiesConstants.ADMIN)
-    @ExecuteOn(TaskExecutors.IO)
-    public HttpResponse deleteUser(@PathVariable @Pattern(regexp = Constants.LOGIN_REGEX) String login) {
+    @ExecuteOn(TaskExecutors.BLOCKING)
+    public HttpResponse<Void> deleteUser(@PathVariable @Pattern(regexp = Constants.LOGIN_REGEX) String login) {
         log.debug("REST request to delete User: {}", login);
         userService.deleteUser(login);
-        return HttpResponse.noContent().headers(headers ->
+        return HttpResponse.<Void>noContent().headers(headers ->
             HeaderUtil.createAlert(headers, applicationName, "userManagement.deleted", login)
         );
     }

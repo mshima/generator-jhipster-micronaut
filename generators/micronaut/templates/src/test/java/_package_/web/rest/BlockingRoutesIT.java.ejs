@@ -1,0 +1,53 @@
+package <%= packageName %>.web.rest;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import io.micronaut.context.ApplicationContext;
+import io.micronaut.http.annotation.Controller;
+import io.micronaut.inject.BeanDefinition;
+import io.micronaut.inject.qualifiers.Qualifiers;
+import io.micronaut.scheduling.TaskExecutors;
+import io.micronaut.scheduling.annotation.ExecuteOn;
+import io.micronaut.test.extensions.junit5.annotation.MicronautTest;
+import jakarta.inject.Inject;
+import jakarta.inject.Named;
+import java.util.concurrent.ExecutorService;
+import org.junit.jupiter.api.Test;
+
+/**
+ * Integration tests of the executor of the routes that block (the database, the password hashes): the
+ * {@link TaskExecutors#BLOCKING} one, of virtual threads.
+ */
+@MicronautTest
+public class BlockingRoutesIT {
+
+    @Inject
+    ApplicationContext context;
+
+    @Inject
+    @Named(TaskExecutors.BLOCKING)
+    ExecutorService blocking;
+
+    @Test
+    public void blockingExecutorRunsOnVirtualThreads() throws Exception {
+        assertThat(blocking.submit(() -> Thread.currentThread().isVirtual()).get()).isTrue();
+    }
+
+    @Test
+    public void routesOfTheApplicationRunOnTheBlockingExecutor() {
+        String applicationPackage = BlockingRoutesIT.class.getPackageName();
+        var controllers = context
+            .getBeanDefinitions(Qualifiers.byStereotype(Controller.class))
+            .stream()
+            .filter(definition -> definition.getBeanType().getPackageName().equals(applicationPackage))
+            .toList();
+        assertThat(controllers).isNotEmpty();
+        for (BeanDefinition<?> controller : controllers) {
+            for (var method : controller.getExecutableMethods()) {
+                method
+                    .stringValue(ExecuteOn.class)
+                    .ifPresent(executor -> assertThat(executor).as(method.getDescription(true)).isEqualTo(TaskExecutors.BLOCKING));
+            }
+        }
+    }
+}

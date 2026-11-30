@@ -9,12 +9,16 @@ import org.junit.jupiter.api.extension.ExtendWith;
 <%_ } _%>
 import <%= packageName %>.security.DatabaseAuthenticationProvider;
 import <%= packageName %>.web.rest.vm.LoginVM;
+import com.nimbusds.jose.JWSAlgorithm;
+import com.nimbusds.jose.JWSHeader;
+import com.nimbusds.jose.crypto.MACSigner;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.PlainJWT;
 import com.nimbusds.jwt.SignedJWT;
 import io.micronaut.context.annotation.Property;
 import io.micronaut.context.annotation.Replaces;
 import io.micronaut.context.annotation.Requires;
+import io.micronaut.context.annotation.Value;
 import io.micronaut.core.annotation.Nullable;
 import io.micronaut.core.type.Argument;
 import io.micronaut.http.HttpHeaders;
@@ -33,7 +37,9 @@ import io.micronaut.security.rules.SecurityRule;
 import io.micronaut.test.extensions.junit5.annotation.MicronautTest;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
+import java.util.Base64;
 import java.util.Collections;
+import java.util.Date;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -48,6 +54,51 @@ public class JWTFilterTest {
     @Inject
     @Client("/")
     Rx3HttpClient client;
+
+    @Value("${jhipster.security.authentication.jwt.base64-secret}")
+    String base64Secret;
+
+    /**
+     * A token of the test user that expired a minute ago, signed by the given secret.
+     */
+    private static String expiredToken(byte[] secret) throws Exception {
+        JWTClaimsSet claims = new JWTClaimsSet.Builder()
+            .subject("test-user")
+            .claim("auth", List.of("ROLE_USER"))
+            .expirationTime(new Date(System.currentTimeMillis() - 60_000))
+            .build();
+        SignedJWT jwt = new SignedJWT(new JWSHeader(JWSAlgorithm.HS512), claims);
+        jwt.sign(new MACSigner(secret));
+        return jwt.serialize();
+    }
+
+    @Test
+    public void testJWTFilterExpiredToken() throws Exception {
+        String jwt = expiredToken(Base64.getDecoder().decode(base64Secret));
+
+        HttpResponse<String> response = client
+            .exchange(HttpRequest.GET("/api/test").bearerAuth(jwt), String.class)
+            .onErrorReturn(t -> (HttpResponse<String>) ((HttpClientResponseException) t).getResponse())
+            .blockingFirst();
+
+        assertThat(response.code()).isEqualTo(HttpStatus.UNAUTHORIZED.getCode());
+        assertThat(response.header(HttpHeaders.WWW_AUTHENTICATE)).contains("error_description=\"The access token expired\"");
+    }
+
+    @Test
+    public void testJWTFilterExpiredTokenOfAnotherSecretIsInvalid() throws Exception {
+        byte[] otherSecret = Base64.getDecoder().decode(base64Secret);
+        otherSecret[0] ^= 1;
+        String jwt = expiredToken(otherSecret);
+
+        HttpResponse<String> response = client
+            .exchange(HttpRequest.GET("/api/test").bearerAuth(jwt), String.class)
+            .onErrorReturn(t -> (HttpResponse<String>) ((HttpClientResponseException) t).getResponse())
+            .blockingFirst();
+
+        assertThat(response.code()).isEqualTo(HttpStatus.UNAUTHORIZED.getCode());
+        assertThat(response.header(HttpHeaders.WWW_AUTHENTICATE)).contains("error_description=\"The access token is invalid\"");
+    }
 
     @Test
     public void testJWTFilter() throws Exception {

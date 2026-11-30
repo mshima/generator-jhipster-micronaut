@@ -71,12 +71,16 @@ public class DatabaseAuthenticationProvider implements HttpRequestExecutorAuthen
     }
 
     /**
-     * The user of a login (from the cache of the users, which a change of a user clears), or of an email.
+     * The user of an email, when the text holds an {@code @} and a user has that email, else the user of a login (from
+     * the cache of the users, which a change of a user clears): a login may hold an {@code @} too.
      */
     private Optional<User> findUser(String username) {
         String lowercaseLogin = username.toLowerCase(Locale.ENGLISH);
         if (lowercaseLogin.contains("@")) {
-            return userRepository.findOneByEmail(lowercaseLogin);
+            Optional<User> user = userRepository.findOneByEmail(lowercaseLogin);
+            if (user.isPresent()) {
+                return user;
+            }
         }
         return userRepository.findOneWithAuthoritiesByLogin(lowercaseLogin);
     }

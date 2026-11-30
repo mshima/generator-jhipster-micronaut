@@ -43,7 +43,10 @@ _%>
 import java.util.List;
 <%_ } _%>
 <%_ if (fieldsContainOwnerManyToMany) { _%>
+import java.util.Map;
 import java.util.Optional;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 <%_ } _%>
 <%_ if (primaryKey.type === 'UUID') { _%>
 
@@ -65,9 +68,28 @@ public interface <%= entityClass %>Repository extends JpaRepository<<%= persistC
 <%_ } _%>
 <%_ if (fieldsContainOwnerManyToMany) { _%>
 
-    @Query(value = "select distinct <%= entityInstance %>_ from <%= persistClass %> <%= entityInstance %>_<%- eagerJoins(`${entityInstance}_`) %>",
-        countQuery = "select count(distinct <%= entityInstance %>_) from <%= persistClass %> <%= entityInstance %>_")
-    Page<<%= persistClass %>> findAllWithEagerRelationships(Pageable pageable);
+    /**
+     * A page of <%= entityInstancePlural %> with their relationships: the page first, without its collections, then the
+     * <%= entityInstancePlural %> of the page with them, in the order of the page. A page of a query that fetches a
+     * collection would be read whole and paged in memory.
+     */
+    default Page<<%= persistClass %>> findAllWithEagerRelationships(Pageable pageable) {
+        Page<<%= persistClass %>> page = findAll(pageable);
+        if (page.getContent().isEmpty()) {
+            return page;
+        }
+        Map<<%= primaryKey.type %>, <%= persistClass %>> <%= entityInstancePlural %> = findAllWithEagerRelationshipsBy<%= primaryKey.nameCapitalized %>In(page.getContent().stream().map(<%= persistClass %>::get<%= primaryKey.nameCapitalized %>).toList())
+            .stream()
+            .collect(Collectors.toMap(<%= persistClass %>::get<%= primaryKey.nameCapitalized %>, Function.identity()));
+        return Page.of(
+            page.getContent().stream().map(<%= entityInstance %> -> <%= entityInstancePlural %>.get(<%= entityInstance %>.get<%= primaryKey.nameCapitalized %>())).toList(),
+            page.getPageable(),
+            page.getTotalSize()
+        );
+    }
+
+    @Query("select distinct <%= entityInstance %> from <%= persistClass %> <%= entityInstance %><%- eagerJoins(entityInstance) %> where <%= entityInstance %>.<%= primaryKey.name %> in :<%= primaryKey.name %>s")
+    List<<%= persistClass %>> findAllWithEagerRelationshipsBy<%= primaryKey.nameCapitalized %>In(List<<%= primaryKey.type %>> <%= primaryKey.name %>s);
 
     @Query("select distinct <%= entityInstance %> from <%= persistClass %> <%= entityInstance %><%- eagerJoins(entityInstance) %> order by <%= entityInstance %>.<%= primaryKey.name %>")
     List<<%= persistClass %>> findAllWithEagerRelationships();

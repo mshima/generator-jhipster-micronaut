@@ -1,23 +1,19 @@
 # ===================================================================
-# Activate this environment to serve HTTPS only, on port 8443.
+# Activate this environment to serve HTTPS only, on the port of the server.
 #
-# JHipster has generated a self-signed certificate, which will be used to encrypt traffic: a sample for development
-# and tests, whose password is public. Give your own keystore in production, for example through the environment
-# (MICRONAUT_CERTIFICATE_RESOURCE_TLS_RESOURCE, MICRONAUT_CERTIFICATE_RESOURCE_TLS_PASSWORD).
-# As your browser will not understand this certificate, you will need to import it.
-#
-# Another (easiest) solution with Chrome is to enable the "allow-insecure-localhost" flag
-# at chrome://flags/#allow-insecure-localhost
+# It takes the certificate from a provider named tls: give your own keystore, for example through the environment
+# (MICRONAUT_CERTIFICATE_RESOURCE_TLS_RESOURCE, MICRONAUT_CERTIFICATE_RESOURCE_TLS_PASSWORD and
+# MICRONAUT_SERVER_SSL_KEY_PASSWORD), or activate the tls-samples environment too, which gives the self-signed sample
+# keystore JHipster has generated.
 # ===================================================================
 micronaut:
   server:
     ssl:
       enabled: true
-      # The certificate provider below
+      # HTTPS on the port of the server, as the only protocol
+      port: ${micronaut.server.port:<%- serverPort %>}
+      # The certificate provider of the keystore
       key-name: tls
-      key:
-        # The password of the key in the keystore
-        password: password
       # A list: in one text, the names after a comma would keep their leading space
       ciphers:
         - TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256
@@ -40,8 +36,3 @@ micronaut:
         - TLS_DHE_RSA_WITH_AES_256_CBC_SHA256
       protocols:
         - TLSv1.2
-  certificate:
-    resource:
-      tls:
-        resource: classpath:config/tls/keystore.p12
-        password: password

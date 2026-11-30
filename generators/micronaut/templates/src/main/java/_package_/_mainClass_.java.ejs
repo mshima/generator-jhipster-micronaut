@@ -1,10 +1,11 @@
 package <%=packageName%>;
 
-import <%=packageName%>.config.DefaultProfileUtil;
-
 import tech.jhipster.config.JHipsterConstants;
 
 import io.micronaut.context.ApplicationContext;
+import io.micronaut.context.ApplicationContextBuilder;
+import io.micronaut.context.ApplicationContextConfigurer;
+import io.micronaut.context.annotation.ContextConfigurer;
 import io.micronaut.context.env.Environment;
 import io.micronaut.core.cli.CommandLine;
 import io.micronaut.runtime.ApplicationConfiguration;
@@ -23,9 +24,20 @@ public class <%= mainClass %> {
     private static final Logger log = LoggerFactory.getLogger(<%= mainClass %>.class);
 
     /**
-     * Initializes <%= mainClass %>.
-     * <p>
-     * Spring profiles can be configured with a program argument --spring.profiles.active=your-active-profile
+     * The environment of an application started without any: {@code dev}. The environments are given by the
+     * {@code MICRONAUT_ENVIRONMENTS} environment variable or the {@code micronaut.environments} system property.
+     */
+    @ContextConfigurer
+    public static class DefaultEnvironmentConfigurer implements ApplicationContextConfigurer {
+
+        @Override
+        public void configure(ApplicationContextBuilder builder) {
+            builder.defaultEnvironments(JHipsterConstants.SPRING_PROFILE_DEVELOPMENT);
+        }
+    }
+
+    /**
+     * Checks the environments of <%= mainClass %>.
      * <p>
      * You can find more information on how profiles work with JHipster on <a href="https://www.jhipster.tech/profiles/">https://www.jhipster.tech/profiles/</a>.
      */
@@ -47,27 +59,14 @@ public class <%= mainClass %> {
      * @param args the command line arguments.
      */
     public static void main(String[] args) {
-        List<String> environments;
-        if (System.getenv(Environment.ENVIRONMENTS_ENV) != null) {
-            environments = Arrays.asList(System.getenv(Environment.ENVIRONMENTS_ENV).split(","));
-        } else if (System.getProperty(Environment.ENVIRONMENTS_PROPERTY) != null) {
-            environments = Arrays.asList(System.getProperty(Environment.ENVIRONMENTS_PROPERTY).split(","));
-        } else {
-            environments = DefaultProfileUtil.getDefaultEnvironments();
-        }
-
-        ApplicationContext context = Micronaut.build(args)
-            .mainClass(<%= mainClass %>.class)
-            .deduceEnvironment(false)
-            .environments(environments.toArray(new String[0]))
-            .start();
+        ApplicationContext context = Micronaut.build(args).mainClass(<%= mainClass %>.class).start();
 
         checkProfiles(context.getEnvironment());
 
         logApplicationStartup(context);
 
         <%_ if (devDatabaseType === 'h2Memory' || devDatabaseType === 'h2Disk') { _%>
-        if (environments.contains(JHipsterConstants.SPRING_PROFILE_DEVELOPMENT)) {
+        if (context.getEnvironment().getActiveNames().contains(JHipsterConstants.SPRING_PROFILE_DEVELOPMENT)) {
             startH2WebConsole();
         }
         <%_ } _%>

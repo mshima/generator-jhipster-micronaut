@@ -1,0 +1,19 @@
+# ===================================================================
+# Activate this environment with the tls one to use the self-signed sample keystore JHipster has generated: a sample
+# for development and tests, whose password is public.
+# As your browser will not understand this certificate, you will need to import it.
+#
+# Another (easiest) solution with Chrome is to enable the "allow-insecure-localhost" flag
+# at chrome://flags/#allow-insecure-localhost
+# ===================================================================
+micronaut:
+  server:
+    ssl:
+      key:
+        # The password of the key in the keystore
+        password: password
+  certificate:
+    resource:
+      tls:
+        resource: classpath:config/tls/keystore-samples.p12
+        password: password

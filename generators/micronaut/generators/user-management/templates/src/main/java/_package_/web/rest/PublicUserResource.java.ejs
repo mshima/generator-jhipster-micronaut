@@ -41,8 +41,8 @@ public class PublicUserResource {
      * @return the {@link HttpResponse} with status {@code 200 (OK)} and with body all users.
      */
     @Get("/users")
-    @ExecuteOn(TaskExecutors.IO)
-    public HttpResponse<List<<%= user.dtoClass %>>> getAllUsers(HttpRequest request, Pageable pageable) {
+    @ExecuteOn(TaskExecutors.BLOCKING)
+    public HttpResponse<List<<%= user.dtoClass %>>> getAllUsers(HttpRequest<?> request, Pageable pageable) {
         log.debug("REST request to get Users: {}", pageable);
         pageable = SortValidator.checkSortable(User.class, pageable, "user");
         final Page<<%= user.dtoClass %>> page = userService.getAllPublicUsers(pageable);

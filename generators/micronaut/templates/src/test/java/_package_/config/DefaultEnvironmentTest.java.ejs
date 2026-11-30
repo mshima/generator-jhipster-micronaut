@@ -1,0 +1,34 @@
+package <%= packageName %>.config;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import io.micronaut.context.ApplicationContext;
+import org.junit.jupiter.api.Test;
+
+/**
+ * Tests of the environment of an application started without any: {@code dev}, and only then.
+ */
+class DefaultEnvironmentTest {
+
+    @Test
+    void withoutEnvironmentsTheApplicationRunsInDev() {
+        // Without the environment the tests deduce from the stack, as the application starts
+        try (ApplicationContext context = ApplicationContext.builder().deduceEnvironment(false).build()) {
+            assertThat(context.getEnvironment().getActiveNames()).contains("dev");
+        }
+    }
+
+    @Test
+    void givenEnvironmentsReplaceTheDefault() {
+        try (ApplicationContext context = ApplicationContext.builder().environments("prod").build()) {
+            assertThat(context.getEnvironment().getActiveNames()).contains("prod").doesNotContain("dev");
+        }
+    }
+
+    @Test
+    void theTestsDoNotRunInDev() {
+        try (ApplicationContext context = ApplicationContext.builder().environments("test").build()) {
+            assertThat(context.getEnvironment().getActiveNames()).doesNotContain("dev");
+        }
+    }
+}

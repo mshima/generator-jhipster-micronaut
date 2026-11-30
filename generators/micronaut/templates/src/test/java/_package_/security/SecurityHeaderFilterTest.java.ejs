@@ -1,30 +1,36 @@
-package <%=packageName%>.security;
+package <%= packageName %>.security;
+
+import static org.assertj.core.api.Assertions.*;
 
 import io.micronaut.http.MutableHttpResponse;
 import io.micronaut.http.simple.SimpleHttpResponseFactory;
 import org.junit.jupiter.api.Test;
 
-import static org.assertj.core.api.Assertions.*;
-
 class SecurityHeaderFilterTest {
+<%_ if (!skipClient) { _%>
 
-    private final SecurityHeaderFilter subject = new SecurityHeaderFilter();
+    private static final String CONTENT_SECURITY_POLICY = "default-src 'self'";
+<%_ } _%>
+
+    private final SecurityHeaderFilter subject = new SecurityHeaderFilter(<% if (!skipClient) { %>CONTENT_SECURITY_POLICY<% } %>);
 
     @Test
     public void assertSecurityHeadersAreAdded() {
-
         MutableHttpResponse<Object> response = new SimpleHttpResponseFactory().ok();
         subject.addSecurityHeaders(response);
 
-        assertThat(response.header("X-Frame-Options")).isEqualTo("DENY");
         assertThat(response.header("X-Content-Type-Options")).isEqualTo("nosniff");
-        assertThat(response.header("X-XSS-Protection")).isEqualTo("1; mode=block");
+        assertThat(response.header("X-XSS-Protection")).isEqualTo("0");
+<%_ if (skipClient) { _%>
+        assertThat(response.header("X-Frame-Options")).isEqualTo("DENY");
+<%_ } else { _%>
+        assertThat(response.header("X-Frame-Options")).isEqualTo("SAMEORIGIN");
+        assertThat(response.header("Content-Security-Policy")).isEqualTo(CONTENT_SECURITY_POLICY);
         assertThat(response.header("Referrer-Policy")).isEqualTo("strict-origin-when-cross-origin");
-        assertThat(response.header("Feature-Policy")).isEqualTo("geolocation 'none'; midi 'none'; sync-xhr 'none'; microphone 'none'; camera 'none'; magnetometer 'none'; gyroscope 'none'; fullscreen 'self'; payment 'none'");
-        <%_ if (clientTheme !== 'none') { _%>
-        assertThat(response.header("Content-Security-Policy")).isEqualTo("default-src 'self'; frame-src 'self' data:; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://storage.googleapis.com; style-src 'self' https://fonts.googleapis.com 'unsafe-inline'; img-src 'self' data:; font-src 'self' https://fonts.gstatic.com data:");
-        <%_ } else { _%>
-        assertThat(response.header("Content-Security-Policy")).isEqualTo("default-src 'self'; frame-src 'self' data:; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://storage.googleapis.com; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:");
-        <%_ } _%>
+        assertThat(response.header("Permissions-Policy")).isEqualTo(
+            "camera=(), fullscreen=(self), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), midi=(), payment=(), sync-xhr=()"
+        );
+<%_ } _%>
+        assertThat(response.getHeaders().contains("Feature-Policy")).isFalse();
     }
 }

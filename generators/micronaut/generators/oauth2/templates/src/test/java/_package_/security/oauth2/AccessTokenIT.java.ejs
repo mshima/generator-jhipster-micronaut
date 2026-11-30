@@ -10,6 +10,7 @@ import com.nimbusds.jose.JWSHeader;
 import com.nimbusds.jose.crypto.MACSigner;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
+import io.micronaut.context.ApplicationContext;
 import io.micronaut.context.annotation.Property;
 import io.micronaut.context.annotation.Requires;
 import io.micronaut.context.annotation.Value;
@@ -31,6 +32,7 @@ import io.micronaut.security.rules.SecurityRule;
 <%_ if (!applicationTypeMicroservice) { _%>
 import io.micronaut.security.token.generator.TokenGenerator;
 <%_ } _%>
+import io.micronaut.security.token.validator.TokenValidator;
 import io.micronaut.test.extensions.junit5.annotation.MicronautTest;
 import jakarta.inject.Inject;
 import java.util.Date;
@@ -54,6 +56,9 @@ public class AccessTokenIT {
     @Inject
     @Client("/")
     Rx3HttpClient client;
+
+    @Inject
+    ApplicationContext context;
 
 <%_ if (!applicationTypeMicroservice) { _%>
     @Inject
@@ -118,6 +123,34 @@ public class AccessTokenIT {
         String admin = token("api://default", Map.of(SecurityUtils.CLAIMS_NAMESPACE + "roles", List.of(AuthoritiesConstants.ADMIN)));
 
         assertThat(get("/api/admin/nothing", admin).status().getCode()).isEqualTo(HttpStatus.NOT_FOUND.getCode());
+    }
+
+    @Test
+    public void expiredTokenIsToldExpired() throws Exception {
+        JWTClaimsSet claims = new JWTClaimsSet.Builder()
+            .issuer(issuer)
+            .audience("account")
+            .subject("4c973896-5761-41fc-8217-07c5d13a004b")
+            .claim("preferred_username", "admin")
+            .claim("roles", List.of(AuthoritiesConstants.USER))
+            .expirationTime(new Date(System.currentTimeMillis() - 60_000))
+            .build();
+        SignedJWT jwt = new SignedJWT(new JWSHeader(JWSAlgorithm.HS256), claims);
+        jwt.sign(new MACSigner(SECRET));
+
+        HttpResponse<?> response = get("/api/admin/nothing", jwt.serialize());
+
+        assertThat(response.status().getCode()).isEqualTo(HttpStatus.UNAUTHORIZED.getCode());
+        assertThat(response.header(HttpHeaders.WWW_AUTHENTICATE)).startsWith(
+            "Bearer error=\"invalid_token\", error_description=\"The access token expired\""
+        );
+    }
+
+    @Test
+    public void noTokenIsValidatedByTheUserInfoEndpoint() {
+        assertThat(context.getBeanDefinitions(TokenValidator.class)).noneMatch(definition ->
+            definition.getBeanType().getPackageName().equals("io.micronaut.security.oauth2.endpoint.userinfo")
+        );
     }
 
     @Test

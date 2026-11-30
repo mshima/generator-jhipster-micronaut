@@ -1,44 +1,47 @@
-package <%=packageName%>.security;
+package <%= packageName %>.security;
 
-import io.micronaut.core.async.publisher.Publishers;
-import io.micronaut.http.HttpRequest;
+<%_ if (!skipClient) { _%>
+import io.micronaut.context.annotation.Value;
+<%_ } _%>
+import io.micronaut.core.order.Ordered;
 import io.micronaut.http.MutableHttpResponse;
-import io.micronaut.http.annotation.Filter;
-import io.micronaut.http.filter.HttpServerFilter;
-import io.micronaut.http.filter.ServerFilterChain;
-import io.reactivex.rxjava3.core.Flowable;
-import org.reactivestreams.Publisher;
+import io.micronaut.http.annotation.ResponseFilter;
+import io.micronaut.http.annotation.ServerFilter;
+import io.micronaut.http.filter.ServerFilterPhase;
 
-import static io.micronaut.http.annotation.Filter.MATCH_ALL_PATTERN;
+/**
+ * The security headers of every response, the ones the JHipster reference application sends.
+ */
+@ServerFilter(ServerFilter.MATCH_ALL_PATTERN)
+public class SecurityHeaderFilter implements Ordered {
+<%_ if (!skipClient) { _%>
 
-@Filter(patterns = {MATCH_ALL_PATTERN})
-public class SecurityHeaderFilter implements HttpServerFilter {
+    private final String contentSecurityPolicy;
 
-    private static final String X_FRAME_OPTIONS_HEADER = "X-Frame-Options";
-    private static final String X_CONTENT_TYPE_OPTIONS_HEADER = "X-Content-Type-Options";
-    private static final String X_XSS_PROTECTION_HEADER = "X-XSS-Protection";
-    private static final String REFERRER_POLICY_HEADER = "Referrer-Policy";
-    private static final String FEATURE_POLICY_HEADER = "Feature-Policy";
-    private static final String CONTENT_SECURITY_POLICY_HEADER = "Content-Security-Policy";
+    public SecurityHeaderFilter(@Value("${jhipster.security.content-security-policy}") String contentSecurityPolicy) {
+        this.contentSecurityPolicy = contentSecurityPolicy;
+    }
+<%_ } _%>
 
     @Override
-    public Publisher<MutableHttpResponse<?>> doFilter(HttpRequest<?> request, ServerFilterChain chain) {
-        return Flowable.fromPublisher(chain.proceed(request)).map(mutableHttpResponse -> {
-            addSecurityHeaders(mutableHttpResponse);
-            return mutableHttpResponse;
-        });
+    public int getOrder() {
+        return ServerFilterPhase.FIRST.order();
     }
 
-    protected void addSecurityHeaders(MutableHttpResponse<?> response) {
-        response.header(X_FRAME_OPTIONS_HEADER, "DENY");
-        response.header(X_CONTENT_TYPE_OPTIONS_HEADER, "nosniff");
-        response.header(X_XSS_PROTECTION_HEADER, "1; mode=block");
-        response.header(REFERRER_POLICY_HEADER, "strict-origin-when-cross-origin");
-        response.header(FEATURE_POLICY_HEADER, "geolocation 'none'; midi 'none'; sync-xhr 'none'; microphone 'none'; camera 'none'; magnetometer 'none'; gyroscope 'none'; fullscreen 'self'; payment 'none'");
-        <%_ if (clientTheme !== 'none') { _%>
-        response.header(CONTENT_SECURITY_POLICY_HEADER, "default-src 'self'; frame-src 'self' data:; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://storage.googleapis.com; style-src 'self' https://fonts.googleapis.com 'unsafe-inline'; img-src 'self' data:; font-src 'self' https://fonts.gstatic.com data:");
-        <%_ } else { _%>
-        response.header(CONTENT_SECURITY_POLICY_HEADER, "default-src 'self'; frame-src 'self' data:; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://storage.googleapis.com; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:");
-        <%_ } _%>
+    @ResponseFilter
+    public void addSecurityHeaders(MutableHttpResponse<?> response) {
+        response.header("X-Content-Type-Options", "nosniff");
+        response.header("X-XSS-Protection", "0");
+<%_ if (skipClient) { _%>
+        response.header("X-Frame-Options", "DENY");
+<%_ } else { _%>
+        response.header("X-Frame-Options", "SAMEORIGIN");
+        response.header("Content-Security-Policy", contentSecurityPolicy);
+        response.header("Referrer-Policy", "strict-origin-when-cross-origin");
+        response.header(
+            "Permissions-Policy",
+            "camera=(), fullscreen=(self), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), midi=(), payment=(), sync-xhr=()"
+        );
+<%_ } _%>
     }
 }

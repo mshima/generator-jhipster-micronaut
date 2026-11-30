@@ -227,35 +227,6 @@
                     </configuration>
                 </plugin>
                 <plugin>
-                    <groupId>org.apache.maven.plugins</groupId>
-                    <artifactId>maven-war-plugin</artifactId>
-                    <version>${maven-war-plugin.version}</version>
-                    <executions>
-                        <execution>
-                            <id>default-war</id>
-                            <goals>
-                                <goal>war</goal>
-                            </goals>
-                            <phase>package</phase>
-                        </execution>
-                    </executions>
-                    <configuration>
-                        <warSourceIncludes>WEB-INF/**,META-INF/**</warSourceIncludes>
-                        <failOnMissingWebXml>false</failOnMissingWebXml>
-                        <%_ if (!skipClient) { _%>
-                            <warSourceDirectory><%= clientDistDir %></warSourceDirectory>
-                            <webResources>
-                                <resource>
-                                    <directory><%= srcMainWebapp %></directory>
-                                    <includes>
-                                        <include>WEB-INF/**</include>
-                                    </includes>
-                                </resource>
-                            </webResources>
-                        <%_ } _%>
-                    </configuration>
-                </plugin>
-                <plugin>
                     <groupId>io.github.git-commit-id</groupId>
                     <artifactId>git-commit-id-maven-plugin</artifactId>
                     <version>${git-commit-id-maven-plugin.version}</version>
@@ -426,6 +397,12 @@
                 <profile.tls>,tls</profile.tls>
             </properties>
         </profile>
+        <profile>
+            <id>tls-samples</id>
+            <properties>
+                <profile.tls>,tls,tls-samples</profile.tls>
+            </properties>
+        </profile>
         <%_ if (!skipClient) { _%>
             <profile>
                 <id>webapp</id>
@@ -478,39 +455,6 @@
                 </plugins>
             </build>
         </profile>
-        <profile>
-            <id>war</id>
-            <build>
-                <plugins>
-                    <plugin>
-                        <groupId>org.apache.maven.plugins</groupId>
-                        <artifactId>maven-war-plugin</artifactId>
-                    </plugin>
-                </plugins>
-            </build>
-        </profile>
-        <%_ if (serviceDiscoveryAny || applicationTypeMicroservice) { _%>
-        <profile>
-            <!--
-                Profile for tracing requests with Zipkin.
-            -->
-            <id>zipkin</id>
-            <dependencies>
-                <dependency>
-                    <groupId>io.micrometer</groupId>
-                    <artifactId>micrometer-tracing</artifactId>
-                </dependency>
-                <dependency>
-                    <groupId>io.micrometer</groupId>
-                    <artifactId>micrometer-tracing-bridge-brave</artifactId>
-                </dependency>
-                <dependency>
-                    <groupId>io.zipkin.reporter2</groupId>
-                    <artifactId>zipkin-reporter-brave</artifactId>
-                </dependency>
-            </dependencies>
-        </profile>
-        <%_ } _%>
         <profile>
             <!--
                 Profile for applying IDE-specific configuration.

@@ -20,8 +20,11 @@ public class AbstractThrowableProblemHandler extends ProblemHandler implements E
 
     private static final String ERROR_PREFIX = "error.";
 
-    @Value("${jhipster.clientApp.name}")
-    private String applicationName;
+    private final String applicationName;
+
+    public AbstractThrowableProblemHandler(@Value("${jhipster.clientApp.name}") String applicationName) {
+        this.applicationName = applicationName;
+    }
 
     @Override
     public HttpResponse<Problem> handle(HttpRequest request, ThrowableProblem exception) {

@@ -116,9 +116,6 @@ exports[`SubGenerator server of micronaut JHipster blueprint > run > should succ
   "src/main/java/com/mycompany/myapp/config/CorsFilter.java": {
     "stateCleared": "modified",
   },
-  "src/main/java/com/mycompany/myapp/config/DefaultProfileUtil.java": {
-    "stateCleared": "modified",
-  },
   "src/main/java/com/mycompany/myapp/config/JHipsterConfigurationEndpoint.java": {
     "stateCleared": "modified",
   },
@@ -185,6 +182,9 @@ exports[`SubGenerator server of micronaut JHipster blueprint > run > should succ
   "src/main/java/com/mycompany/myapp/security/DatabaseAuthenticationProvider.java": {
     "stateCleared": "modified",
   },
+  "src/main/java/com/mycompany/myapp/security/ExpiredTokenClaimsValidator.java": {
+    "stateCleared": "modified",
+  },
   "src/main/java/com/mycompany/myapp/security/NotAuthenticatedResponse.java": {
     "stateCleared": "modified",
   },
@@ -201,6 +201,9 @@ exports[`SubGenerator server of micronaut JHipster blueprint > run > should succ
     "stateCleared": "modified",
   },
   "src/main/java/com/mycompany/myapp/security/SecurityUtils.java": {
+    "stateCleared": "modified",
+  },
+  "src/main/java/com/mycompany/myapp/security/SensitiveEndpointAuthorityRule.java": {
     "stateCleared": "modified",
   },
   "src/main/java/com/mycompany/myapp/security/UserNotActivatedException.java": {
@@ -362,6 +365,9 @@ exports[`SubGenerator server of micronaut JHipster blueprint > run > should succ
   "src/main/resources/application-prod.yml": {
     "stateCleared": "modified",
   },
+  "src/main/resources/application-tls-samples.yml": {
+    "stateCleared": "modified",
+  },
   "src/main/resources/application-tls.yml": {
     "stateCleared": "modified",
   },
@@ -383,7 +389,7 @@ exports[`SubGenerator server of micronaut JHipster blueprint > run > should succ
   "src/main/resources/config/liquibase/master.xml": {
     "stateCleared": "modified",
   },
-  "src/main/resources/config/tls/keystore.p12": {
+  "src/main/resources/config/tls/keystore-samples.p12": {
     "stateCleared": "modified",
   },
   "src/main/resources/i18n/messages.properties": {
@@ -420,6 +426,9 @@ exports[`SubGenerator server of micronaut JHipster blueprint > run > should succ
     "stateCleared": "modified",
   },
   "src/test/java/com/mycompany/myapp/config/CorsWithoutOriginsTest.java": {
+    "stateCleared": "modified",
+  },
+  "src/test/java/com/mycompany/myapp/config/DefaultEnvironmentTest.java": {
     "stateCleared": "modified",
   },
   "src/test/java/com/mycompany/myapp/config/JsonTypesConfigurationTest.java": {
@@ -476,6 +485,9 @@ exports[`SubGenerator server of micronaut JHipster blueprint > run > should succ
   "src/test/java/com/mycompany/myapp/web/rest/AuthorityResourceIT.java": {
     "stateCleared": "modified",
   },
+  "src/test/java/com/mycompany/myapp/web/rest/BlockingRoutesIT.java": {
+    "stateCleared": "modified",
+  },
   "src/test/java/com/mycompany/myapp/web/rest/ClientForwardControllerIT.java": {
     "stateCleared": "modified",
   },
@@ -507,6 +519,9 @@ exports[`SubGenerator server of micronaut JHipster blueprint > run > should succ
     "stateCleared": "modified",
   },
   "src/test/resources/logback.xml": {
+    "stateCleared": "modified",
+  },
+  "src/test/resources/static/index.html": {
     "stateCleared": "modified",
   },
 }

@@ -94,26 +94,17 @@ liquibase:
       contexts: prod
 
 # ===================================================================
-# To enable TLS in production, generate a certificate using:
+# To serve HTTPS in production, activate the tls environment (application-tls.yml), with your own certificate in a
+# PKCS12 keystore, for example generated with:
 # keytool -genkey -alias <%= lowercaseBaseName %> -storetype PKCS12 -keyalg RSA -keysize 2048 -keystore keystore.p12 -validity 3650
 #
 # You can also use Let's Encrypt:
 # https://maximilian-boehm.com/hp2121/Create-a-Java-Keystore-JKS-from-Let-s-Encrypt-Certificates.htm
 #
-# Then, modify the micronaut.server.ssl properties so your "server" configuration looks like:
-#
-# micronaut:
-#   server:
-#     ssl:
-#       port: 443
-#       key-store:
-#         path: classpath:config/tls/keystore.p12
-#         password: password
-#         type: PKCS12
-#       key:
-#         alias: <%= lowercaseBaseName %>
-#          # The ciphers suite enforce the security by deactivating some old and deprecated SSL cipher, this list was tested against SSL Labs (https://www.ssllabs.com/ssltest/)
-#       ciphers: TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA,TLS_ECDHE_RSA_WITH_AES_256_CBC_SHA,TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256,TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384 ,TLS_DHE_RSA_WITH_AES_128_GCM_SHA256 ,TLS_DHE_RSA_WITH_AES_256_GCM_SHA384 ,TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA256,TLS_ECDHE_RSA_WITH_AES_256_CBC_SHA384,TLS_DHE_RSA_WITH_AES_128_CBC_SHA256,TLS_DHE_RSA_WITH_AES_128_CBC_SHA,TLS_DHE_RSA_WITH_AES_256_CBC_SHA256,TLS_DHE_RSA_WITH_AES_256_CBC_SHA,TLS_RSA_WITH_AES_128_GCM_SHA256,TLS_RSA_WITH_AES_256_GCM_SHA384,TLS_RSA_WITH_AES_128_CBC_SHA256,TLS_RSA_WITH_AES_256_CBC_SHA256,TLS_RSA_WITH_AES_128_CBC_SHA,TLS_RSA_WITH_AES_256_CBC_SHA,TLS_DHE_RSA_WITH_CAMELLIA_256_CBC_SHA,TLS_RSA_WITH_CAMELLIA_256_CBC_SHA,TLS_DHE_RSA_WITH_CAMELLIA_128_CBC_SHA,TLS_RSA_WITH_CAMELLIA_128_CBC_SHA
+# Then give the tls environment its keystore and passwords, for example through the environment:
+# MICRONAUT_CERTIFICATE_RESOURCE_TLS_RESOURCE=file:/path/to/keystore.p12
+# MICRONAUT_CERTIFICATE_RESOURCE_TLS_PASSWORD=<the password of the keystore>
+# MICRONAUT_SERVER_SSL_KEY_PASSWORD=<the password of the key>
 # ===================================================================
 micronaut:
   server:

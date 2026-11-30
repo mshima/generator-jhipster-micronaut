@@ -49,6 +49,7 @@ export const serverFiles = {
         { file: 'application.yml' },
         { file: 'application-dev.yml' },
         { file: 'application-tls.yml' },
+        { file: 'application-tls-samples.yml' },
         { file: 'application-prod.yml' },
       ],
     }),
@@ -80,7 +81,6 @@ export const serverFiles = {
         'config/ApplicationProperties.java',
         'config/CorsFilter.java',
         'config/Constants.java',
-        'config/DefaultProfileUtil.java',
         'config/JacksonConfiguration.java',
         'config/JsonTypesConfiguration.java',
         'config/ProblemModule.java',
@@ -119,7 +119,12 @@ export const serverFiles = {
         'security/RequestFirewallFilter.java',
         'security/SecurityUtils.java',
         'security/SecurityHeaderFilter.java',
+        'security/SensitiveEndpointAuthorityRule.java',
       ],
+    }),
+    javaMainPackageTemplatesBlock({
+      condition: generator => generator.authenticationTypeJwt || generator.authenticationTypeOauth2,
+      templates: ['security/ExpiredTokenClaimsValidator.java'],
     }),
   ],
   serverJavaService: [
@@ -178,6 +183,7 @@ export const serverFiles = {
         'config/CorsController.java',
         'config/CorsTest.java',
         'config/CorsWithoutOriginsTest.java',
+        'config/DefaultEnvironmentTest.java',
         'config/JsonTypesConfigurationTest.java',
         'config/LoggingConfigurationIT.java',
         'config/TlsIT.java',
@@ -201,6 +207,7 @@ export const serverFiles = {
         'web/rest/errors/ExceptionTranslatorIT.java',
         'web/rest/errors/ExceptionTranslatorTestController.java',
         'web/rest/errors/TestDTO.java',
+        'web/rest/BlockingRoutesIT.java',
         'web/rest/SortValidatorTest.java',
         'test/util/TestUtil.java',
       ],
@@ -208,6 +215,11 @@ export const serverFiles = {
     javaTestPackageTemplatesBlock({
       condition: generator => !generator.skipClient,
       templates: ['web/rest/ClientForwardControllerIT.java'],
+    }),
+    javaTestResourceTemplatesBlock({
+      // The index.html of the client the tests forward to
+      condition: generator => !generator.skipClient,
+      templates: ['static/index.html'],
     }),
   ],
   serverBuild: [

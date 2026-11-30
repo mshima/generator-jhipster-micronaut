@@ -26,7 +26,9 @@ def profiles = "dev"
 if (project.hasProperty("no-liquibase")) {
     profiles += ",no-liquibase"
 }
-if (project.hasProperty("tls")) {
+if (project.hasProperty("tls-samples")) {
+    profiles += ",tls,tls-samples"
+} else if (project.hasProperty("tls")) {
     profiles += ",tls"
 }
 

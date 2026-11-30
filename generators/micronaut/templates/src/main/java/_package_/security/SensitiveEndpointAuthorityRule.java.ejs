@@ -1,0 +1,54 @@
+package <%= packageName %>.security;
+
+import io.micronaut.core.annotation.Nullable;
+import io.micronaut.core.async.publisher.Publishers;
+import io.micronaut.http.HttpRequest;
+import io.micronaut.inject.ExecutableMethod;
+import io.micronaut.management.endpoint.EndpointSensitivityProcessor;
+import io.micronaut.security.authentication.Authentication;
+import io.micronaut.security.rules.SecurityRule;
+import io.micronaut.security.rules.SecurityRuleResult;
+import io.micronaut.security.rules.SensitiveEndpointRule;
+import io.micronaut.web.router.MethodBasedRouteMatch;
+import io.micronaut.web.router.RouteAttributes;
+import jakarta.inject.Singleton;
+import java.util.Map;
+import org.reactivestreams.Publisher;
+
+/**
+ * A sensitive management endpoint asked by an authenticated user needs the authority {@link AuthoritiesConstants#ADMIN}.
+ * <p>
+ * The path rules ({@link PathSecurityRule}) decide first for {@code /management/**}; this rule decides only when they
+ * leave a request to the other rules, before {@link SensitiveEndpointRule}, which refuses an anonymous user and fails
+ * for an authenticated one.
+ */
+@Singleton
+public class SensitiveEndpointAuthorityRule implements SecurityRule<HttpRequest<?>> {
+
+    public static final int ORDER = SensitiveEndpointRule.ORDER - 1;
+
+    private final Map<ExecutableMethod, Boolean> endpointMethods;
+
+    public SensitiveEndpointAuthorityRule(EndpointSensitivityProcessor endpointSensitivityProcessor) {
+        this.endpointMethods = endpointSensitivityProcessor.getEndpointMethods();
+    }
+
+    @Override
+    public int getOrder() {
+        return ORDER;
+    }
+
+    @Override
+    public Publisher<SecurityRuleResult> check(HttpRequest<?> request, @Nullable Authentication authentication) {
+        if (
+            authentication != null &&
+            RouteAttributes.getRouteMatch(request).orElse(null) instanceof MethodBasedRouteMatch<?, ?> route &&
+            Boolean.TRUE.equals(endpointMethods.get(route.getExecutableMethod()))
+        ) {
+            return Publishers.just(
+                authentication.getRoles().contains(AuthoritiesConstants.ADMIN) ? SecurityRuleResult.ALLOWED : SecurityRuleResult.REJECTED
+            );
+        }
+        return Publishers.just(SecurityRuleResult.UNKNOWN);
+    }
+}
