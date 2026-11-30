@@ -38,7 +38,6 @@ import io.micronaut.test.extensions.junit5.annotation.MicronautTest;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
 import java.util.Base64;
-import java.util.Collections;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
@@ -135,6 +134,26 @@ public class JWTFilterTest {
     }
 
     @Test
+    public void testJWTFilterTokenHasTheRolesInTheAuthClaim() throws Exception {
+        LoginVM login = new LoginVM();
+        login.setUsername("test-user");
+        login.setPassword("test-password");
+
+        HttpResponse<Map<String, String>> response = client
+            .exchange(HttpRequest.POST("/api/authenticate", login), Argument.mapOf(String.class, String.class))
+            .blockingFirst();
+
+        String jwt = response.body().get("id_token");
+        JWTClaimsSet claims = SignedJWT.parse(jwt).getJWTClaimsSet();
+        assertThat(claims.getStringListClaim("auth")).containsExactly("ROLE_USER");
+        assertThat(claims.getClaims()).doesNotContainKey("roles");
+
+        String roles = client.retrieve(HttpRequest.GET("/api/test-roles").bearerAuth(jwt)).blockingFirst();
+
+        assertThat(roles).isEqualTo("[ROLE_USER]");
+    }
+
+    @Test
     public void testJWTFilterUnsignedToken() throws Exception {
         String jwt = new PlainJWT(
             new JWTClaimsSet.Builder().subject("test-user").claim("roles", List.of("ROLE_ADMIN")).build()
@@ -198,6 +217,12 @@ public class JWTFilterTest {
         String test(Authentication authentication) {
             return authentication.getName();
         }
+
+        @Secured(SecurityRule.IS_AUTHENTICATED)
+        @Get("/test-roles")
+        String testRoles(Authentication authentication) {
+            return authentication.getRoles().toString();
+        }
     }
 
     @Replaces(DatabaseAuthenticationProvider.class)
@@ -211,7 +236,7 @@ public class JWTFilterTest {
             AuthenticationRequest<String, String> authenticationRequest
         ) {
             if (authenticationRequest.getIdentity().equals("test-user") && authenticationRequest.getSecret().equals("test-password")) {
-                return AuthenticationResponse.success("test-user", Collections.emptyList());
+                return AuthenticationResponse.success("test-user", List.of("ROLE_USER"));
             }
             return AuthenticationResponse.failure();
         }

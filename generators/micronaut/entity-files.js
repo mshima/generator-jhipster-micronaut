@@ -36,6 +36,12 @@ export const entityFiles = {
       relativePath: '_entityPackage_/',
       templates: ['web/rest/_entityClass_ResourceIT.java'],
     }),
+    javaTestPackageTemplatesBlock({
+      // The authorities of the routes of an entity (@EntityAuthority, @EntityReadAuthority), with the security on
+      condition: generator => !generator.reactive && generator.entityReadAuthorities.length > 0,
+      relativePath: '_entityPackage_/',
+      templates: ['web/rest/_entityClass_ResourceAuthorityIT.java'],
+    }),
   ],
   service: [
     javaMainPackageTemplatesBlock({

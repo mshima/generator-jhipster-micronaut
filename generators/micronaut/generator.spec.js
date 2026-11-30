@@ -23,6 +23,53 @@ describe('SubGenerator server of micronaut JHipster blueprint', () => {
     });
   });
 
+  describe('with an entity authority other than ROLE_ADMIN', () => {
+    beforeAll(async function () {
+      await helpers
+        .run(BLUEPRINT_NAMESPACE)
+        .withJHipsterConfig({ authenticationType: 'jwt' }, [
+          { name: 'Authority', entityAuthority: 'ROLE_MANAGER' },
+          {
+            name: 'Report',
+            changelogDate: '20240101000001',
+            entityAuthority: 'ROLE_MANAGER',
+            entityReadAuthority: 'ROLE_USER',
+            fields: [{ fieldName: 'title', fieldType: 'String' }],
+          },
+        ])
+        .withOptions({
+          ignoreNeedlesError: true,
+        })
+        .withJHipsterGenerators()
+        .withConfiguredBlueprint()
+        .withBlueprintConfig();
+    });
+
+    it('runs the tests of Authority as a user with its entity authority', () => {
+      result.assertFileContent(
+        'src/test/java/com/mycompany/myapp/web/rest/AuthorityResourceIT.java',
+        'private static final String AUTHORITY = "ROLE_MANAGER";',
+      );
+      result.assertFileContent('src/main/java/com/mycompany/myapp/web/rest/AuthorityResource.java', '@Secured("ROLE_MANAGER")');
+    });
+
+    it('runs the tests of the routes of an entity as a user with its entity authority', () => {
+      result.assertFileContent(
+        'src/test/java/com/mycompany/myapp/web/rest/ReportResourceAuthorityIT.java',
+        'private static final String[] WRITE_AUTHORITIES = { "ROLE_MANAGER" };',
+      );
+      result.assertFileContent(
+        'src/test/java/com/mycompany/myapp/web/rest/ReportResourceAuthorityIT.java',
+        'private static final String[] READ_ONLY_AUTHORITIES = { "ROLE_USER" };',
+      );
+      result.assertFileContent('src/main/java/com/mycompany/myapp/web/rest/ReportResource.java', '@Secured("ROLE_MANAGER")');
+      result.assertFileContent(
+        'src/main/java/com/mycompany/myapp/web/rest/ReportResource.java',
+        '@Secured({ "ROLE_MANAGER", "ROLE_USER" })',
+      );
+    });
+  });
+
   describe('with some entities', () => {
     beforeAll(async function () {
       await helpers

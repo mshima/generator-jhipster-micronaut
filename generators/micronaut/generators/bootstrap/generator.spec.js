@@ -55,6 +55,42 @@ describe('SubGenerator micronaut:bootstrap of micronaut JHipster blueprint', () 
     });
   });
 
+  describe('with the authorities of the entities', () => {
+    const entities = [
+      {
+        name: 'Report',
+        changelogDate: '20240101000001',
+        entityAuthority: 'ROLE_MANAGER',
+        entityReadAuthority: 'ROLE_USER',
+        fields: [{ fieldName: 'title', fieldType: 'String' }],
+      },
+      { name: 'Note', changelogDate: '20240101000002', fields: [{ fieldName: 'title', fieldType: 'String' }] },
+    ];
+
+    beforeAll(async function () {
+      await helpers
+        .run(SUB_GENERATOR_NAMESPACE)
+        .withJHipsterConfig({ authenticationType: 'jwt' }, entities)
+        .withOptions({
+          ignoreNeedlesError: true,
+        })
+        .withJHipsterGenerators()
+        .withConfiguredBlueprint()
+        .withBlueprintConfig({});
+    });
+
+    it('prepares the authorities of the routes: the writes ask entityAuthority, the reads it or entityReadAuthority', () => {
+      expect(result.entities.Report).toMatchObject({
+        entityWriteAuthorities: ['ROLE_MANAGER'],
+        entityReadAuthorities: ['ROLE_MANAGER', 'ROLE_USER'],
+        entityReadOnlyAuthorities: ['ROLE_USER'],
+      });
+      expect(result.entities.Note).toMatchObject({ entityWriteAuthorities: [], entityReadAuthorities: [], entityReadOnlyAuthorities: [] });
+      // The built-in Authority is an admin entity
+      expect(result.entities.Authority).toMatchObject({ entityWriteAuthorities: ['ROLE_ADMIN'], entityReadOnlyAuthorities: [] });
+    });
+  });
+
   describe('syncUserWithIdp', () => {
     it('is refused with OAuth2, by design', async () => {
       await expect(

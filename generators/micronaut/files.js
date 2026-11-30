@@ -186,6 +186,7 @@ export const serverFiles = {
         'config/DefaultEnvironmentTest.java',
         'config/JsonTypesConfigurationTest.java',
         'config/LoggingConfigurationIT.java',
+        'config/LoggingConfigurationLevelsIT.java',
         'config/TlsIT.java',
       ],
     }),

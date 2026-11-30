@@ -1,0 +1,68 @@
+package <%= packageName %>.config;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.LoggerContext;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.Appender;
+import ch.qos.logback.core.ConsoleAppender;
+<%_ if (cacheProvider === 'redis') { _%>
+import <%= packageName %>.RedisTestContainerExtension;
+<%_ } _%>
+import io.micronaut.context.annotation.Property;
+import io.micronaut.logging.LoggingSystem;
+import io.micronaut.test.extensions.junit5.annotation.MicronautTest;
+import jakarta.inject.Inject;
+import java.util.ArrayList;
+import java.util.List;
+import net.logstash.logback.encoder.LoggingEventCompositeJsonEncoder;
+import org.junit.jupiter.api.Test;
+<%_ if (cacheProvider === 'redis') { _%>
+import org.junit.jupiter.api.extension.ExtendWith;
+<%_ } _%>
+import org.slf4j.LoggerFactory;
+
+/**
+ * Integration tests of {@link LoggingConfiguration} with a {@code logger.levels} property, which refreshes the logging
+ * system (logback.xml read again): the JSON console appender replaces the one of logback.xml after the refresh too.
+ */
+<%_ if (cacheProvider === 'redis') { _%>
+@ExtendWith(RedisTestContainerExtension.class)
+<%_ } _%>
+@MicronautTest
+@Property(name = "logger.levels.<%= packageName %>", value = "INFO")
+public class LoggingConfigurationLevelsIT {
+
+    @Inject
+    LoggingConfiguration loggingConfiguration;
+
+    @Inject
+    LoggingSystem loggingSystem;
+
+    private static List<ConsoleAppender<ILoggingEvent>> consoleAppenders() {
+        Logger root = ((LoggerContext) LoggerFactory.getILoggerFactory()).getLogger(Logger.ROOT_LOGGER_NAME);
+        List<ConsoleAppender<ILoggingEvent>> consoleAppenders = new ArrayList<>();
+        for (var iterator = root.iteratorForAppenders(); iterator.hasNext(); ) {
+            Appender<ILoggingEvent> appender = iterator.next();
+            if (appender instanceof ConsoleAppender<ILoggingEvent> consoleAppender) {
+                consoleAppenders.add(consoleAppender);
+            }
+        }
+        return consoleAppenders;
+    }
+
+    @Test
+    public void consoleWritesJsonOnlyWithLogLevels() {
+        assertThat(consoleAppenders()).hasSize(1);
+        assertThat(consoleAppenders().get(0).getEncoder()).isInstanceOf(LoggingEventCompositeJsonEncoder.class);
+    }
+
+    @Test
+    public void consoleWritesJsonOnlyAfterARefresh() {
+        loggingSystem.refresh();
+
+        assertThat(consoleAppenders()).hasSize(1);
+        assertThat(consoleAppenders().get(0).getEncoder()).isInstanceOf(LoggingEventCompositeJsonEncoder.class);
+    }
+}

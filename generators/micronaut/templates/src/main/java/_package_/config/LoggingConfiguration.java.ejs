@@ -5,15 +5,14 @@ import java.util.Iterator;
 
 
 import ch.qos.logback.classic.AsyncAppender;
-import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.LoggerContext;
 import ch.qos.logback.classic.boolex.OnMarkerEvaluator;
 import ch.qos.logback.classic.spi.ILoggingEvent;
-import ch.qos.logback.classic.spi.LoggerContextListener;
 import ch.qos.logback.core.Appender;
 import ch.qos.logback.core.ConsoleAppender;
 import ch.qos.logback.core.filter.EvaluatorFilter;
-import ch.qos.logback.core.spi.ContextAwareBase;
+import ch.qos.logback.core.spi.ConfigurationEvent;
+import ch.qos.logback.core.spi.ConfigurationEventListener;
 import ch.qos.logback.core.spi.FilterReply;
 import <%=packageName%>.util.JHipsterProperties;
 import io.micronaut.context.annotation.Context;
@@ -38,6 +37,7 @@ import net.logstash.logback.stacktrace.ShortenedThrowableConverter;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import jakarta.annotation.PreDestroy;
 import jakarta.inject.Singleton;
 
 @Singleton
@@ -60,6 +60,8 @@ public class LoggingConfiguration {
 
     private final JHipsterProperties jHipsterProperties;
 
+    private LogbackConfigurationListener configurationListener;
+
     public LoggingConfiguration(
         @Property(name = "micronaut.application.name") String appName,
         @Value("${micronaut.server.port:-1}") String serverPort,
@@ -76,7 +78,7 @@ public class LoggingConfiguration {
             addLogstashTcpSocketAppender(context);
         }
         if (this.jHipsterProperties.getLogging().isUseJsonFormat() || this.jHipsterProperties.getLogging().getLogstash().isEnabled()) {
-            addContextListener(context);
+            addConfigurationListener(context);
         }
     }
 
@@ -188,57 +190,52 @@ public class LoggingConfiguration {
         return timestampJsonProvider;
     }
 
-    private void addContextListener(LoggerContext context) {
-        LogbackLoggerContextListener loggerContextListener = new LogbackLoggerContextListener(this.jHipsterProperties);
-        loggerContextListener.setContext(context);
-        context.addListener(loggerContextListener);
+    private void addConfigurationListener(LoggerContext context) {
+        configurationListener = new LogbackConfigurationListener(context);
+        context.addConfigurationEventListener(configurationListener);
+    }
+
+    /**
+     * The listener is removed with the application: the logback context outlives it.
+     */
+    @PreDestroy
+    void removeConfigurationListener() {
+        if (configurationListener != null) {
+            context.removeConfigurationEventListener(configurationListener);
+        }
     }
 
     /**
      * Logback configuration is achieved by configuration file and API.
-     * When configuration file change is detected, the configuration is reset.
-     * This listener ensures that the programmatic configuration is also re-applied after reset.
+     * When the configuration file is read again (a refresh of the logging system, as a {@code logger.levels} property
+     * does), the configuration is reset, then logback.xml adds its appenders again: this listener re-applies the
+     * programmatic configuration once that configuration has ended, over the console appender of logback.xml.
      */
-    class LogbackLoggerContextListener extends ContextAwareBase implements LoggerContextListener {
-        private final JHipsterProperties jHipsterProperties;
+    class LogbackConfigurationListener implements ConfigurationEventListener {
 
-        private LogbackLoggerContextListener(JHipsterProperties jHipsterProperties) {
-            this.jHipsterProperties = jHipsterProperties;
+        private final LoggerContext context;
+
+        private LogbackConfigurationListener(LoggerContext context) {
+            this.context = context;
         }
 
         @Override
-        public boolean isResetResistant() {
-            return true;
-        }
-
-        @Override
-        public void onStart(LoggerContext context) {
-            if (this.jHipsterProperties.getLogging().isUseJsonFormat()) {
+        public void listen(ConfigurationEvent event) {
+            if (
+                event.getEventType() != ConfigurationEvent.EventType.CONFIGURATION_ENDED_SUCCESSFULLY &&
+                event.getEventType() != ConfigurationEvent.EventType.CONFIGURATION_ENDED_WITH_XML_PARSING_ERRORS
+            ) {
+                return;
+            }
+            if (jHipsterProperties.getLogging().isUseJsonFormat()) {
                 addJsonConsoleAppender(context);
             }
-            if (this.jHipsterProperties.getLogging().getLogstash().isEnabled()) {
+            if (
+                jHipsterProperties.getLogging().getLogstash().isEnabled() &&
+                context.getLogger(ch.qos.logback.classic.Logger.ROOT_LOGGER_NAME).getAppender(ASYNC_LOGSTASH_APPENDER_NAME) == null
+            ) {
                 addLogstashTcpSocketAppender(context);
             }
-        }
-
-        @Override
-        public void onReset(LoggerContext context) {
-            if (this.jHipsterProperties.getLogging().isUseJsonFormat()) {
-                addJsonConsoleAppender(context);
-            }
-            if (this.jHipsterProperties.getLogging().getLogstash().isEnabled()) {
-                addLogstashTcpSocketAppender(context);
-            }
-        }
-
-        @Override
-        public void onStop(LoggerContext context) {
-            // Nothing to do.
-        }
-
-        @Override
-        public void onLevelChange(ch.qos.logback.classic.Logger logger, Level level) {
-            // Nothing to do.
         }
     }
 

@@ -19,11 +19,17 @@ import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+<%_ // The authorities a route asks, any of them: the ones of the Authority entity (@EntityAuthority and @EntityReadAuthority)
+    const authorityName = name => (name === 'ROLE_ADMIN' ? 'AuthoritiesConstants.ADMIN' : name === 'ROLE_USER' ? 'AuthoritiesConstants.USER' : `"${name}"`);
+    const secured = authorities => `@Secured(${authorities.length === 1 ? authorityName(authorities[0]) : `{ ${authorities.map(authorityName).join(', ')} }`})`;
+    const writeAuthorities = authorityWriteAuthorities.length > 0 ? authorityWriteAuthorities : ['ROLE_ADMIN'];
+    const readAuthorities = [...writeAuthorities, ...authorityReadOnlyAuthorities];
+_%>
 /**
  * REST controller for managing {@link <%= packageName %>.domain.Authority}.
  */
 @Controller("/api/authorities")
-@Secured(AuthoritiesConstants.ADMIN)
+<%- secured(writeAuthorities) %>
 public class AuthorityResource {
 
     private final Logger log = LoggerFactory.getLogger(AuthorityResource.class);
@@ -67,6 +73,9 @@ public class AuthorityResource {
      * @return the {@link HttpResponse} with status {@code 200 (OK)} and the list of authorities in body.
      */
     @Get
+<%_ if (authorityReadOnlyAuthorities.length > 0) { _%>
+    <%- secured(readAuthorities) %>
+<%_ } _%>
     @ExecuteOn(TaskExecutors.BLOCKING)
     public List<Authority> getAllAuthorities() {
         log.debug("REST request to get all Authorities");
@@ -80,6 +89,9 @@ public class AuthorityResource {
      * @return the {@link HttpResponse} with status {@code 200 (OK)} and with body the authority, or with status {@code 404 (Not Found)}.
      */
     @Get("/{id}")
+<%_ if (authorityReadOnlyAuthorities.length > 0) { _%>
+    <%- secured(readAuthorities) %>
+<%_ } _%>
     @ExecuteOn(TaskExecutors.BLOCKING)
     public Optional<Authority> getAuthority(@PathVariable String id) {
         log.debug("REST request to get Authority : {}", id);

@@ -1,0 +1,158 @@
+<%#
+ Copyright 2019-2026 the original author or authors from the JHipster project.
+
+ This file is part of the JHipster project, see https://www.jhipster.tech/
+ for more information.
+
+ Licensed under the Apache License, Version 2.0 (the "License");
+ you may not use this file except in compliance with the License.
+ You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0
+
+ Unless required by applicable law or agreed to in writing, software
+ distributed under the License is distributed on an "AS IS" BASIS,
+ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ See the License for the specific language governing permissions and
+ limitations under the License.
+-%>
+<%_ const missingId = ({ Long: 'Long.MAX_VALUE', Integer: 'Integer.MAX_VALUE', UUID: 'UUID.randomUUID()' })[primaryKey.type] ?? '"missing-id"';
+    const authorityList = authorities => authorities.map(name => `"${name}"`).join(', ');
+    const writes = !readOnly;
+    const updates = !readOnly && updatableEntity;
+_%>
+package <%= entityAbsolutePackage %>.web.rest;
+
+<%_ if (cacheProvider === 'redis') { _%>
+import <%= packageName %>.RedisTestContainerExtension;
+<%_ } _%>
+import io.micronaut.http.HttpRequest;
+import io.micronaut.http.HttpResponse;
+import io.micronaut.http.HttpStatus;
+import io.micronaut.http.MutableHttpRequest;
+import io.micronaut.http.client.annotation.Client;
+import io.micronaut.rxjava3.http.client.Rx3HttpClient;
+import io.micronaut.test.extensions.junit5.annotation.MicronautTest;
+import jakarta.inject.Inject;
+import java.util.List;
+<%_ if (writes) { _%>
+import java.util.Map;
+<%_ } _%>
+<%_ if (primaryKey.type === 'UUID') { _%>
+import java.util.UUID;
+<%_ } _%>
+import org.junit.jupiter.api.Test;
+<%_ if (cacheProvider === 'redis') { _%>
+import org.junit.jupiter.api.extension.ExtendWith;
+<%_ } _%>
+
+import static <%= packageName %>.security.TestAuthenticationFetcher.as;
+import static <%= packageName %>.test.util.TestUtil.exchange;
+import static <%= packageName %>.test.util.TestUtil.problem;
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * Integration tests of the authorities of the {@link <%= entityClass %>Resource} REST controller, with the security on:
+ * its writes ask <%= entityWriteAuthorities.length > 0 ? entityWriteAuthorities.join(' or ') : 'an authenticated user' %>, its reads <%= entityReadAuthorities.join(' or ') %>.
+ */
+<%_ if (cacheProvider === 'redis') { _%>
+@ExtendWith(RedisTestContainerExtension.class)
+<%_ } _%>
+@MicronautTest(transactional = false)
+public class <%= entityClass %>ResourceAuthorityIT {
+
+    private static final String ENTITY_API_URL = "/api/<%= entityApiUrl %>";
+
+    /** An authority the entity does not give access to. */
+    private static final String OTHER_AUTHORITY = "ROLE_WITHOUT_ACCESS";
+
+<%_ if (entityWriteAuthorities.length > 0) { _%>
+    private static final String[] WRITE_AUTHORITIES = { <%- authorityList(entityWriteAuthorities) %> };
+
+<%_ } _%>
+<%_ if (entityReadOnlyAuthorities.length > 0) { _%>
+    private static final String[] READ_ONLY_AUTHORITIES = { <%- authorityList(entityReadOnlyAuthorities) %> };
+
+<%_ } _%>
+    @Inject
+    @Client("/")
+    Rx3HttpClient client;
+
+    /** The reads of the entity, of nothing that exists. */
+    private static List<MutableHttpRequest<?>> reads() {
+        return List.of(HttpRequest.GET(ENTITY_API_URL), HttpRequest.GET(ENTITY_API_URL + "/" + <%- missingId %>));
+    }
+
+    /** The writes of the entity, of nothing that exists: none of them changes a record. */
+    private static List<MutableHttpRequest<?>> writes() {
+<%_ if (writes) { _%>
+        return List.of(
+  <%_ if (updates) { _%>
+            HttpRequest.PUT(ENTITY_API_URL + "/" + <%- missingId %>, Map.of()),
+            HttpRequest.PATCH(ENTITY_API_URL + "/" + <%- missingId %>, Map.of()),
+  <%_ } _%>
+            HttpRequest.DELETE(ENTITY_API_URL + "/" + <%- missingId %>)
+        );
+<%_ } else { _%>
+        return List.of();
+<%_ } _%>
+    }
+
+    private void assertRefused(List<MutableHttpRequest<?>> requests, String... authorities) {
+        for (MutableHttpRequest<?> request : requests) {
+            HttpResponse<?> response = exchange(client, as(request, authorities));
+
+            assertThat(response.status().getCode()).as(request.toString()).isEqualTo(HttpStatus.FORBIDDEN.getCode());
+            assertThat(problem(response).get("message")).as(request.toString()).isEqualTo("error.http.403");
+        }
+    }
+
+    private void assertAllowed(List<MutableHttpRequest<?>> requests, String... authorities) {
+        for (MutableHttpRequest<?> request : requests) {
+            HttpResponse<?> response = exchange(client, as(request, authorities));
+
+            assertThat(response.status().getCode())
+                .as(request.toString())
+                .isNotIn(HttpStatus.UNAUTHORIZED.getCode(), HttpStatus.FORBIDDEN.getCode());
+        }
+    }
+
+    @Test
+    public void anonymousIsUnauthorized() {
+        HttpResponse<?> response = exchange(client, HttpRequest.GET(ENTITY_API_URL));
+
+        assertThat(response.status().getCode()).isEqualTo(HttpStatus.UNAUTHORIZED.getCode());
+    }
+
+    @Test
+    public void otherAuthorityIsForbidden() {
+<%_ if (writes && entityWriteAuthorities.length > 0) { _%>
+        assertRefused(writes(), OTHER_AUTHORITY);
+<%_ } _%>
+        assertRefused(reads(), OTHER_AUTHORITY);
+<%_ if (writes && primaryKey.autoGenerate && entityWriteAuthorities.length > 0) { _%>
+        assertRefused(List.of(HttpRequest.POST(ENTITY_API_URL, Map.of())), OTHER_AUTHORITY);
+<%_ } _%>
+    }
+<%_ if (entityReadOnlyAuthorities.length > 0) { _%>
+
+    @Test
+    public void readAuthorityReadsOnly() {
+        assertAllowed(reads(), READ_ONLY_AUTHORITIES);
+  <%_ if (writes && entityWriteAuthorities.length > 0) { _%>
+        assertRefused(writes(), READ_ONLY_AUTHORITIES);
+  <%_ } _%>
+  <%_ if (writes && primaryKey.autoGenerate && entityWriteAuthorities.length > 0) { _%>
+        assertRefused(List.of(HttpRequest.POST(ENTITY_API_URL, Map.of())), READ_ONLY_AUTHORITIES);
+  <%_ } _%>
+    }
+<%_ } _%>
+<%_ if (entityWriteAuthorities.length > 0) { _%>
+
+    @Test
+    public void writeAuthorityReadsAndWrites() {
+        assertAllowed(reads(), WRITE_AUTHORITIES);
+        assertAllowed(writes(), WRITE_AUTHORITIES);
+    }
+<%_ } _%>
+}

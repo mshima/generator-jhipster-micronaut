@@ -1,0 +1,100 @@
+package <%= packageName %>.security.jwt;
+
+import static <%= packageName %>.test.util.TestUtil.exchange;
+import static org.assertj.core.api.Assertions.assertThat;
+
+<%_ if (cacheProvider === 'redis') { _%>
+import <%= packageName %>.RedisTestContainerExtension;
+import org.junit.jupiter.api.extension.ExtendWith;
+<%_ } _%>
+import com.nimbusds.jose.JWSAlgorithm;
+import com.nimbusds.jose.JWSHeader;
+import com.nimbusds.jose.crypto.MACSigner;
+import com.nimbusds.jwt.JWTClaimsSet;
+import com.nimbusds.jwt.SignedJWT;
+import io.micronaut.context.annotation.Property;
+import io.micronaut.context.annotation.Requires;
+import io.micronaut.context.annotation.Value;
+import io.micronaut.http.HttpRequest;
+import io.micronaut.http.HttpResponse;
+import io.micronaut.http.HttpStatus;
+import io.micronaut.http.annotation.Controller;
+import io.micronaut.http.annotation.Get;
+import io.micronaut.http.client.annotation.Client;
+import io.micronaut.rxjava3.http.client.Rx3HttpClient;
+import io.micronaut.security.annotation.Secured;
+import io.micronaut.security.authentication.Authentication;
+import io.micronaut.security.rules.SecurityRule;
+import io.micronaut.test.extensions.junit5.annotation.MicronautTest;
+import jakarta.inject.Inject;
+import java.util.Base64;
+import java.util.Date;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+
+/**
+ * The roles of a token signed by the secret of the application are the ones of its {@code auth} claim, the claim the
+ * application writes them in and the one of the tokens of the JHipster reference application, a list or a text of
+ * roles separated by spaces: a token of another application signed by the same secret gives its roles.
+ */
+<%_ if (cacheProvider === 'redis') { _%>
+@ExtendWith(RedisTestContainerExtension.class)
+<%_ } _%>
+@MicronautTest
+@Property(name = "spec.name", value = "TokenRolesIT")
+public class TokenRolesIT {
+
+    @Inject
+    @Client("/")
+    Rx3HttpClient client;
+
+    @Value("${jhipster.security.authentication.jwt.base64-secret}")
+    String base64Secret;
+
+    /**
+     * A token of the test user with the given claim, signed by the secret of the application.
+     */
+    private String token(String claim, Object value) throws Exception {
+        JWTClaimsSet claims = new JWTClaimsSet.Builder()
+            .subject("test-user")
+            .claim(claim, value)
+            .expirationTime(new Date(System.currentTimeMillis() + 60_000))
+            .build();
+        SignedJWT jwt = new SignedJWT(new JWSHeader(JWSAlgorithm.HS512), claims);
+        jwt.sign(new MACSigner(Base64.getDecoder().decode(base64Secret)));
+        return jwt.serialize();
+    }
+
+    private String rolesOf(String token) {
+        HttpResponse<String> response = exchange(client, HttpRequest.GET("/api/token-roles-test").bearerAuth(token), String.class);
+
+        assertThat(response.status().getCode()).isEqualTo(HttpStatus.OK.getCode());
+        return response.body();
+    }
+
+    @Test
+    public void rolesOfTheAuthClaim() throws Exception {
+        assertThat(rolesOf(token("auth", List.of("ROLE_ADMIN", "ROLE_USER")))).isEqualTo("[ROLE_ADMIN, ROLE_USER]");
+    }
+
+    @Test
+    public void rolesOfASpaceSeparatedAuthClaim() throws Exception {
+        assertThat(rolesOf(token("auth", "ROLE_ADMIN ROLE_USER"))).isEqualTo("[ROLE_ADMIN, ROLE_USER]");
+    }
+
+    @Test
+    public void rolesClaimGivesNoRole() throws Exception {
+        assertThat(rolesOf(token("roles", List.of("ROLE_ADMIN", "ROLE_USER")))).isEqualTo("[]");
+    }
+
+    @Requires(property = "spec.name", value = "TokenRolesIT")
+    @Controller("/api")
+    static class TokenRolesController {
+
+        @Secured(SecurityRule.IS_AUTHENTICATED)
+        @Get("/token-roles-test")
+        String roles(Authentication authentication) {
+            return authentication.getRoles().stream().sorted().toList().toString();
+        }
+    }
+}

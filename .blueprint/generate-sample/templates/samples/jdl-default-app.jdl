@@ -107,6 +107,8 @@ entity Location {
   stateProvince String
 }
 
+// Only the administrators write the tasks and read them
+@EntityAuthority(ROLE_ADMIN)
 entity Task {
   title String,
   description String
@@ -128,6 +130,9 @@ entity Country {
   name String
 }
 
+// The administrators write the regions, the users read them
+@EntityAuthority(ROLE_ADMIN)
+@EntityReadAuthority(ROLE_USER)
 entity Region {
   name String
 }

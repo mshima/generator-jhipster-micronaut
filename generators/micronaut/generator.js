@@ -237,6 +237,8 @@ export default class extends BaseApplicationGenerator {
         // both given to the JVM, before -jar.
         const scripts = this.packageJson.createStorage('scripts');
         const logLevels = ['ROOT', 'tech.jhipster', application.packageName].map(logger => `-Dlogger.levels.${logger}=OFF`).join(' ');
+        // The tests run without the logs of the framework too, as the JHipster reference application
+        const testLogLevels = `${logLevels} -Dlogger.levels.io.micronaut=OFF`;
         const environments = `$npm_package_config_default_environment,e2e${application.e2eTls ? ',tls,tls-samples' : ''}`;
         const jvmOptions = application.cacheProviderRedis ? '--add-opens java.base/java.util=ALL-UNNAMED ' : '';
         scripts.set({
@@ -247,15 +249,14 @@ export default class extends BaseApplicationGenerator {
             ? ''
             : ` -Dskip.installnode${application.nodePackageManager} -Dskip.${application.nodePackageManager}`;
           scripts.set({
-            // The tests keep the log levels of their environment: a logger.levels property loads logback.xml again,
-            // over the JSON console appender of the test environment
-            'backend:unit:test': `./mvnw -ntp${excludeWebapp} verify --batch-mode`,
+            'backend:unit:test': `./mvnw -ntp${excludeWebapp} verify --batch-mode ${testLogLevels}`,
             // The Micronaut plugin runs the application with a debugger port
             'backend:debug': './mvnw -Dmn.debug -Dmn.debug.host="*" -Dmn.debug.port=8000',
           });
         } else if (application.buildToolGradle) {
           scripts.set({
-            'backend:unit:test': `./gradlew test integrationTest${application.skipClient ? '' : ' -x webapp -x webapp_test'}`,
+            // gradle/micronaut.gradle gives the logger.levels.* properties of Gradle to the test JVMs
+            'backend:unit:test': `./gradlew test integrationTest${application.skipClient ? '' : ' -x webapp -x webapp_test'} ${testLogLevels}`,
           });
         }
         // The application is packaged as a jar only

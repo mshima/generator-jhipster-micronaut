@@ -24,6 +24,10 @@ export default class extends BaseApplicationGenerator {
               condition: data => data.generateUserManagement,
               templates: ['security/jwt/JWTFilterTest.java', 'web/rest/UserJWTControllerIT.java'],
             }),
+            javaTestPackageTemplatesBlock({
+              // The roles claim of the tokens, a monolith or a microservice
+              templates: ['security/jwt/TokenRolesIT.java'],
+            }),
           ],
           context: application,
         });

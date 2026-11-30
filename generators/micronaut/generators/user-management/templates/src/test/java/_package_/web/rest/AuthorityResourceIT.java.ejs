@@ -1,6 +1,6 @@
 package <%= packageName %>.web.rest;
 
-import static <%= packageName %>.security.TestAuthenticationFetcher.asAdmin;
+import static <%= packageName %>.security.TestAuthenticationFetcher.as;
 import static <%= packageName %>.security.TestAuthenticationFetcher.asUser;
 import static <%= packageName %>.test.util.TestUtil.exchange;
 import static <%= packageName %>.test.util.TestUtil.problem;
@@ -19,6 +19,7 @@ import io.micronaut.http.HttpHeaders;
 import io.micronaut.http.HttpRequest;
 import io.micronaut.http.HttpResponse;
 import io.micronaut.http.HttpStatus;
+import io.micronaut.http.MutableHttpRequest;
 import io.micronaut.http.client.annotation.Client;
 import io.micronaut.rxjava3.http.client.Rx3HttpClient;
 import io.micronaut.test.extensions.junit5.annotation.MicronautTest;
@@ -42,6 +43,9 @@ public class AuthorityResourceIT {
 
     private static final String DEFAULT_NAME = "ROLE_TEST";
 
+    /** The authority the tests run with: the first of the entity authorities of Authority (ROLE_ADMIN by default). */
+    private static final String AUTHORITY = "<%= authorityWriteAuthorities[0] ?? 'ROLE_ADMIN' %>";
+
     @Inject
     AuthorityRepository authorityRepository;
 
@@ -53,6 +57,13 @@ public class AuthorityResourceIT {
     String applicationName;
 
     private Authority authority;
+
+    /**
+     * A request as a user with the entity authority.
+     */
+    private static <T> MutableHttpRequest<T> asAuthorized(MutableHttpRequest<T> request) {
+        return as(request, AUTHORITY);
+    }
 
     @BeforeEach
     public void initTest() {
@@ -69,7 +80,7 @@ public class AuthorityResourceIT {
     public void createAuthority() throws Exception {
         long databaseSizeBeforeCreate = authorityRepository.count();
 
-        HttpResponse<Authority> response = exchange(client, asAdmin(HttpRequest.POST(ENTITY_API_URL, authority)), Authority.class);
+        HttpResponse<Authority> response = exchange(client, asAuthorized(HttpRequest.POST(ENTITY_API_URL, authority)), Authority.class);
 
         assertThat(response.status().getCode()).isEqualTo(HttpStatus.CREATED.getCode());
         assertThat(response.body().getName()).isEqualTo(DEFAULT_NAME);
@@ -85,7 +96,7 @@ public class AuthorityResourceIT {
         authorityRepository.save(authority);
         long databaseSizeBeforeCreate = authorityRepository.count();
 
-        HttpResponse<?> response = exchange(client, asAdmin(HttpRequest.POST(ENTITY_API_URL, authority)));
+        HttpResponse<?> response = exchange(client, asAuthorized(HttpRequest.POST(ENTITY_API_URL, authority)));
 
         assertThat(response.status().getCode()).isEqualTo(HttpStatus.BAD_REQUEST.getCode());
         assertThat(problem(response).get("message")).isEqualTo("error.idexists");
@@ -99,7 +110,7 @@ public class AuthorityResourceIT {
     public void checkNameIsRequired() throws Exception {
         long databaseSizeBeforeTest = authorityRepository.count();
 
-        HttpResponse<?> response = exchange(client, asAdmin(HttpRequest.POST(ENTITY_API_URL, new Authority())));
+        HttpResponse<?> response = exchange(client, asAuthorized(HttpRequest.POST(ENTITY_API_URL, new Authority())));
 
         assertThat(response.status().getCode()).isEqualTo(HttpStatus.BAD_REQUEST.getCode());
         assertThat(problem(response).get("message")).isEqualTo(ErrorConstants.ERR_VALIDATION);
@@ -116,7 +127,7 @@ public class AuthorityResourceIT {
 
         HttpResponse<List<Authority>> response = exchange(
             client,
-            asAdmin(HttpRequest.GET(ENTITY_API_URL)),
+            asAuthorized(HttpRequest.GET(ENTITY_API_URL)),
             Argument.listOf(Authority.class)
         );
 
@@ -128,7 +139,11 @@ public class AuthorityResourceIT {
     public void getAuthority() throws Exception {
         authorityRepository.save(authority);
 
-        HttpResponse<Authority> response = exchange(client, asAdmin(HttpRequest.GET(ENTITY_API_URL + "/" + DEFAULT_NAME)), Authority.class);
+        HttpResponse<Authority> response = exchange(
+            client,
+            asAuthorized(HttpRequest.GET(ENTITY_API_URL + "/" + DEFAULT_NAME)),
+            Authority.class
+        );
 
         assertThat(response.status().getCode()).isEqualTo(HttpStatus.OK.getCode());
         assertThat(response.body().getName()).isEqualTo(DEFAULT_NAME);
@@ -136,7 +151,7 @@ public class AuthorityResourceIT {
 
     @Test
     public void getNonExistingAuthority() throws Exception {
-        HttpResponse<?> response = exchange(client, asAdmin(HttpRequest.GET(ENTITY_API_URL + "/ROLE_NOTHING")));
+        HttpResponse<?> response = exchange(client, asAuthorized(HttpRequest.GET(ENTITY_API_URL + "/ROLE_NOTHING")));
 
         assertThat(response.status().getCode()).isEqualTo(HttpStatus.NOT_FOUND.getCode());
         assertThat(problem(response).get("message")).isEqualTo("error.http.404");
@@ -148,7 +163,7 @@ public class AuthorityResourceIT {
         authorityRepository.save(authority);
         long databaseSizeBeforeDelete = authorityRepository.count();
 
-        HttpResponse<?> response = exchange(client, asAdmin(HttpRequest.DELETE(ENTITY_API_URL + "/" + DEFAULT_NAME)));
+        HttpResponse<?> response = exchange(client, asAuthorized(HttpRequest.DELETE(ENTITY_API_URL + "/" + DEFAULT_NAME)));
 
         assertThat(response.status().getCode()).isEqualTo(HttpStatus.NO_CONTENT.getCode());
         assertThat(response.header("X-" + applicationName + "-alert")).isEqualTo(applicationName + ".adminAuthority.deleted");
@@ -158,7 +173,7 @@ public class AuthorityResourceIT {
 
     @Test
     public void deleteNonExistingAuthority() throws Exception {
-        HttpResponse<?> response = exchange(client, asAdmin(HttpRequest.DELETE(ENTITY_API_URL + "/ROLE_NOTHING")));
+        HttpResponse<?> response = exchange(client, asAuthorized(HttpRequest.DELETE(ENTITY_API_URL + "/ROLE_NOTHING")));
 
         assertThat(response.status().getCode()).isEqualTo(HttpStatus.NO_CONTENT.getCode());
         assertThat(response.header("X-" + applicationName + "-alert")).isEqualTo(applicationName + ".adminAuthority.deleted");
@@ -168,7 +183,7 @@ public class AuthorityResourceIT {
     public void updateAuthorityIsNotAllowed() throws Exception {
         authorityRepository.save(authority);
 
-        HttpResponse<?> response = exchange(client, asAdmin(HttpRequest.PUT(ENTITY_API_URL + "/" + DEFAULT_NAME, authority)));
+        HttpResponse<?> response = exchange(client, asAuthorized(HttpRequest.PUT(ENTITY_API_URL + "/" + DEFAULT_NAME, authority)));
 
         assertThat(response.status().getCode()).isEqualTo(HttpStatus.METHOD_NOT_ALLOWED.getCode());
         assertThat(problem(response).get("message")).isEqualTo("error.http.405");
@@ -178,9 +193,29 @@ public class AuthorityResourceIT {
         );
     }
 
+<%_ const userReads = authorityReadOnlyAuthorities.includes('ROLE_USER'); _%>
+<%_ if (authorityReadOnlyAuthorities.length > 0) { _%>
+    @Test
+    public void readAuthoritiesReadOnly() throws Exception {
+        authorityRepository.save(authority);
+        String[] readAuthorities = { <%- authorityReadOnlyAuthorities.map(name => `"${name}"`).join(', ') %> };
+
+        HttpResponse<?> list = exchange(client, as(HttpRequest.GET(ENTITY_API_URL), readAuthorities));
+        HttpResponse<?> one = exchange(client, as(HttpRequest.GET(ENTITY_API_URL + "/" + DEFAULT_NAME), readAuthorities));
+        HttpResponse<?> creation = exchange(client, as(HttpRequest.POST(ENTITY_API_URL, new Authority()), readAuthorities));
+        HttpResponse<?> deletion = exchange(client, as(HttpRequest.DELETE(ENTITY_API_URL + "/" + DEFAULT_NAME), readAuthorities));
+
+        assertThat(list.status().getCode()).isEqualTo(HttpStatus.OK.getCode());
+        assertThat(one.status().getCode()).isEqualTo(HttpStatus.OK.getCode());
+        assertThat(creation.status().getCode()).isEqualTo(HttpStatus.FORBIDDEN.getCode());
+        assertThat(deletion.status().getCode()).isEqualTo(HttpStatus.FORBIDDEN.getCode());
+        assertThat(authorityRepository.existsById(DEFAULT_NAME)).isTrue();
+    }
+
+<%_ } _%>
     @Test
     public void userIsForbidden() throws Exception {
-        HttpResponse<?> response = exchange(client, asUser(HttpRequest.GET(ENTITY_API_URL)));
+        HttpResponse<?> response = exchange(client, asUser(HttpRequest.<%- userReads ? `DELETE(ENTITY_API_URL + "/" + DEFAULT_NAME)` : 'GET(ENTITY_API_URL)' %>));
 
         assertThat(response.status().getCode()).isEqualTo(HttpStatus.FORBIDDEN.getCode());
         assertThat(problem(response).get("message")).isEqualTo("error.http.403");

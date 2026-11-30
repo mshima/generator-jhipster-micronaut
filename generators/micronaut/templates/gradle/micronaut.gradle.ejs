@@ -82,6 +82,11 @@ task integrationTest(type: Test) {
     reports.html.required = false
 }
 
+tasks.withType(Test).configureEach {
+    // The log levels given to Gradle (-Dlogger.levels.<logger>=<level>) reach the test JVMs
+    systemProperties System.properties.findAll { key, value -> key.toString().startsWith("logger.levels.") }
+}
+
 check.dependsOn integrationTest
 task testReport(type: TestReport) {
     destinationDirectory = file("$buildDir/reports/tests")

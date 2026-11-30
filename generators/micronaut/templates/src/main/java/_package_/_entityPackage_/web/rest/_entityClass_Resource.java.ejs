@@ -19,6 +19,9 @@
 package <%= entityAbsolutePackage %>.web.rest;
 
 <%_ const viaService = service !== 'no'; _%>
+<%_ // The authorities a route asks, any of them (none: any authenticated user)
+    const secured = authorities => `@Secured(${authorities.length === 1 ? `"${authorities[0]}"` : `{ ${authorities.map(name => `"${name}"`).join(', ')} }`})`;
+_%>
 <%_ if (dto !== 'mapstruct' || service === 'no' || pagination !== 'no') { _%>
 import <%= entityAbsolutePackage %>.domain.<%= persistClass %>;
 <%_ } _%>
@@ -74,6 +77,9 @@ import io.micronaut.http.server.util.HttpHostResolver;
 <%_ } _%>
 import io.micronaut.scheduling.TaskExecutors;
 import io.micronaut.scheduling.annotation.ExecuteOn;
+<%_ if (entityReadAuthorities.length > 0) { _%>
+import io.micronaut.security.annotation.Secured;
+<%_ } _%>
 <%_ if (!readOnly) { _%>
 import jakarta.validation.Valid;
 <%_ } _%>
@@ -173,6 +179,9 @@ _%><%- include('../../partials_entity/inject_template', {viaService: viaService,
   <%_ } else { _%>
     @Post("/<%= entityApiUrl %>")
   <%_ } _%>
+  <%_ if (entityWriteAuthorities.length > 0) { _%>
+    <%- secured(entityWriteAuthorities) %>
+  <%_ } _%>
     @ExecuteOn(TaskExecutors.BLOCKING)
     public HttpResponse<<%= instanceType %>> create<%= entityClass %>(@Valid @Body <%= instanceType %> <%= instanceName %>) throws URISyntaxException {
         log.debug("REST request to save <%= entityClass %> : {}", <%= instanceName %>);
@@ -208,6 +217,9 @@ _%><%- include('../../partials_entity/inject_template', {viaService: viaService,
      * @throws URISyntaxException if the Location URI syntax is incorrect.
      */
     @Put("/<%= entityApiUrl %>/{id}")
+  <%_ if (entityWriteAuthorities.length > 0) { _%>
+    <%- secured(entityWriteAuthorities) %>
+  <%_ } _%>
     @ExecuteOn(TaskExecutors.BLOCKING)
     public HttpResponse<<%= instanceType %>> update<%= entityClass %>(@Valid @Body <%= instanceType %> <%= instanceName %>, @PathVariable <%= primaryKey.type %> id) throws URISyntaxException {
         log.debug("REST request to update <%= entityClass %> : {}", <%= instanceName %>);
@@ -235,6 +247,9 @@ _%><%- include('../../partials_entity/inject_template', {viaService: viaService,
      * or with status {@code 400 (Bad Request)} if the <%= instanceName %> is not valid or is not found.
      */
     @Patch(value = "/<%= entityApiUrl %>/{id}", consumes = { MediaType.APPLICATION_JSON, MediaType.APPLICATION_JSON_MERGE_PATCH })
+  <%_ if (entityWriteAuthorities.length > 0) { _%>
+    <%- secured(entityWriteAuthorities) %>
+  <%_ } _%>
     @ExecuteOn(TaskExecutors.BLOCKING)
     public HttpResponse<<%= instanceType %>> partialUpdate<%= entityClass %>(@PathVariable <%= primaryKey.type %> id, @Body ObjectNode <%= instanceName %>) {
         log.debug("REST request to partial update <%= entityClass %> partially : {}, {}", id, <%= instanceName %>);
@@ -296,6 +311,9 @@ _%><%- include('../../partials_entity/inject_template', {viaService: viaService,
      * @return the {@link HttpResponse} with status {@code 200 (OK)} and the list of <%= entityInstancePlural %> in body.
      */
     @Get("/<%= entityApiUrl %><% if (!jpaMetamodelFiltering && fieldsContainOwnerManyToMany) { _%>{?eagerload}<% } %>")
+<%_ if (entityReadAuthorities.length > 0) { _%>
+    <%- secured(entityReadAuthorities) %>
+<%_ } _%>
     @ExecuteOn(TaskExecutors.BLOCKING)
 <%_ if (databaseTypeSql && isUsingMapsId === true && !viaService) { _%>
     @ReadOnly
@@ -308,6 +326,9 @@ _%><%- include('../../partials_entity/inject_template', {viaService: viaService,
      * @return the {@link Flux} of <%= entityInstancePlural %>.
      */
     @Get(value = "/<%= entityApiUrl %>", produces = MediaType.APPLICATION_STREAM_JSON_VALUE)
+  <%_ if (entityReadAuthorities.length > 0) { _%>
+    <%- secured(entityReadAuthorities) %>
+  <%_ } _%>
     @ExecuteOn(TaskExecutors.IO)
   <%_ if (databaseTypeSql && isUsingMapsId === true && !viaService) { _%>
     @ReadOnly
@@ -329,6 +350,9 @@ _%><%- include('../../partials_entity/inject_template', {viaService: viaService,
      * @return the {@link HttpResponse} with status {@code 200 (OK)} and with body the <%= instanceName %>, or with status {@code 404 (Not Found)}.
      */
     @Get("/<%= entityApiUrl %>/{id}")
+<%_ if (entityReadAuthorities.length > 0) { _%>
+    <%- secured(entityReadAuthorities) %>
+<%_ } _%>
     @ExecuteOn(TaskExecutors.BLOCKING)
 <%_ if (databaseTypeSql && isUsingMapsId === true && !viaService) { _%>
     @ReadOnly
@@ -346,6 +370,9 @@ _%><%- include('../../partials_entity/inject_template', {viaService: viaService,
      * @return the {@link HttpResponse} with status {@code 204 (NO_CONTENT)}.
      */
     @Delete("/<%= entityApiUrl %>/{id}")
+  <%_ if (entityWriteAuthorities.length > 0) { _%>
+    <%- secured(entityWriteAuthorities) %>
+  <%_ } _%>
     @ExecuteOn(TaskExecutors.BLOCKING)
     public HttpResponse<Void> delete<%= entityClass %>(@PathVariable <%= primaryKey.type %> id) {
         log.debug("REST request to delete <%= entityClass %> : {}", id);
@@ -368,6 +395,9 @@ _%><%- include('../../partials_entity/inject_template', {viaService: viaService,
   <%_ } _%>
      * @return the result of the search.
      */
+  <%_ if (entityReadAuthorities.length > 0) { _%>
+    <%- secured(entityReadAuthorities) %>
+  <%_ } _%>
     @Get("/_search/<%= entityApiUrl %>")<%- include('../../partials_entity/search_template', {viaService}); -%>
 <%_ } _%>
 }

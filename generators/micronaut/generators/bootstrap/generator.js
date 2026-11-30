@@ -1,6 +1,7 @@
 import BaseApplicationGenerator from 'generator-jhipster/generators/base-application';
 import { getSpecificationBuildForType } from 'generator-jhipster/generators/server/support';
 import { prepareSqlApplicationProperties } from 'generator-jhipster/generators/spring-boot/generators/data-relational/support';
+import { mutateData } from 'generator-jhipster/utils';
 
 import mnConstants from '../../../constants.cjs';
 
@@ -19,6 +20,13 @@ const FILTER_TYPES = [
   'Boolean',
   'UUID',
 ];
+
+/** The authorities of a comma separated authority of the JDL, like `ROLE_ADMIN,ROLE_MANAGER`. */
+const authoritiesOf = authority =>
+  String(authority ?? '')
+    .split(',')
+    .map(name => name.trim())
+    .filter(Boolean);
 
 /** The field types of a blob, which are not filtered. */
 const BLOB_TYPES = ['byte[]', 'ByteBuffer'];
@@ -115,6 +123,12 @@ export default class extends BaseApplicationGenerator {
 
   get [BaseApplicationGenerator.DEFAULT]() {
     return this.asDefaultTaskGroup({
+      authorityAuthorities({ application, entities }) {
+        // The authorities of the routes of the Authority entity, which its own resource is written with.
+        const authority = entities.find(entity => entity.builtInAuthority);
+        application.authorityWriteAuthorities = authority?.entityWriteAuthorities ?? [];
+        application.authorityReadOnlyAuthorities = authority?.entityReadOnlyAuthorities ?? [];
+      },
       relationships({ entities }) {
         for (const entity of entities) {
           entity.fieldsContainOwnerManyToMany = entity.relationships.some(rel => rel.ownerSide && rel.relationshipManyToMany);
@@ -216,6 +230,20 @@ export default class extends BaseApplicationGenerator {
 
   get [BaseApplicationGenerator.PREPARING_EACH_ENTITY]() {
     return this.asPreparingEachEntityTaskGroup({
+      entityAuthorities({ entity }) {
+        // The authorities of the routes of an entity: the ones of entityAuthority (@EntityAuthority of the JDL, ROLE_ADMIN
+        // for an admin entity) write and read, the ones of entityReadAuthority (@EntityReadAuthority) only read. Without
+        // them, any authenticated user.
+        const writeAuthorities = authoritiesOf(entity.entityAuthority);
+        const readAuthorities = [...new Set([...writeAuthorities, ...authoritiesOf(entity.entityReadAuthority)])];
+        mutateData(entity, {
+          __override__: false,
+          entityWriteAuthorities: writeAuthorities,
+          entityReadAuthorities: readAuthorities,
+          // The authorities that read only, which the tests check refused on the writes.
+          entityReadOnlyAuthorities: readAuthorities.filter(name => !writeAuthorities.includes(name)),
+        });
+      },
       authorityClient({ application, entity }) {
         if (entity.builtInAuthority) {
           // generator-jhipster generates the client of the Authority entity, which the user management screens read,
