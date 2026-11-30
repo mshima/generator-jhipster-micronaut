@@ -233,14 +233,34 @@ export default class extends BaseApplicationGenerator {
             },
           });
         }
-        if (application.cacheProviderRedis) {
-          this.packageJson.merge({
-            scripts: {
-              'ci:e2e:server:start': `${this.packageJson.getPath(
-                'scripts.ci:e2e:server:start',
-              )} --add-opens java.base/java.util=ALL-UNNAMED`,
-            },
+        // The application reads its environments from micronaut.environments and its log levels from logger.levels.*,
+        // both given to the JVM, before -jar.
+        const scripts = this.packageJson.createStorage('scripts');
+        const logLevels = ['ROOT', 'tech.jhipster', application.packageName].map(logger => `-Dlogger.levels.${logger}=OFF`).join(' ');
+        const environments = `$npm_package_config_default_environment,e2e${application.e2eTls ? ',tls,tls-samples' : ''}`;
+        const jvmOptions = application.cacheProviderRedis ? '--add-opens java.base/java.util=ALL-UNNAMED ' : '';
+        scripts.set({
+          'ci:e2e:server:start': `java ${jvmOptions}-Dmicronaut.environments=${environments} ${logLevels} -jar ${application.javaPackagingDestDir}e2e.$npm_package_config_packaging`,
+        });
+        if (application.buildToolMaven) {
+          const excludeWebapp = application.skipClient
+            ? ''
+            : ` -Dskip.installnode${application.nodePackageManager} -Dskip.${application.nodePackageManager}`;
+          scripts.set({
+            // The tests keep the log levels of their environment: a logger.levels property loads logback.xml again,
+            // over the JSON console appender of the test environment
+            'backend:unit:test': `./mvnw -ntp${excludeWebapp} verify --batch-mode`,
+            // The Micronaut plugin runs the application with a debugger port
+            'backend:debug': './mvnw -Dmn.debug -Dmn.debug.host="*" -Dmn.debug.port=8000',
           });
+        } else if (application.buildToolGradle) {
+          scripts.set({
+            'backend:unit:test': `./gradlew test integrationTest${application.skipClient ? '' : ' -x webapp -x webapp_test'}`,
+          });
+        }
+        // The application is packaged as a jar only
+        for (const script of ['java:war', 'java:war:dev', 'java:war:prod']) {
+          scripts.delete(script);
         }
       },
     });
