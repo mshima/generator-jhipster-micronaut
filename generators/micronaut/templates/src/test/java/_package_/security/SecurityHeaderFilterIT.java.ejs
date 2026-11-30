@@ -1,0 +1,95 @@
+package <%= packageName %>.security;
+
+import static <%= packageName %>.security.TestAuthenticationFetcher.asUser;
+import static <%= packageName %>.test.util.TestUtil.exchange;
+import static org.assertj.core.api.Assertions.assertThat;
+
+import io.micronaut.context.annotation.Property;
+import io.micronaut.context.annotation.Requires;
+import io.micronaut.context.annotation.Value;
+import io.micronaut.http.HttpHeaders;
+import io.micronaut.http.HttpRequest;
+import io.micronaut.http.HttpResponse;
+import io.micronaut.http.HttpStatus;
+import io.micronaut.http.MediaType;
+import io.micronaut.http.annotation.Controller;
+import io.micronaut.http.annotation.Get;
+import io.micronaut.http.client.annotation.Client;
+import io.micronaut.http.server.types.files.StreamedFile;
+import io.micronaut.rxjava3.http.client.Rx3HttpClient;
+import io.micronaut.test.extensions.junit5.annotation.MicronautTest;
+import jakarta.inject.Inject;
+import java.io.ByteArrayInputStream;
+import java.nio.charset.StandardCharsets;
+<%_ if (!skipClient) { _%>
+import java.util.List;
+<%_ } _%>
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+
+/**
+ * Integration tests of the headers {@link SecurityHeaderFilter} gives a response of the application, over plain HTTP.
+ */
+@MicronautTest
+@Property(name = "spec.name", value = "SecurityHeaderFilterIT")
+public class SecurityHeaderFilterIT {
+
+    @Inject
+    @Client("/")
+    Rx3HttpClient client;
+
+    @Value("${jhipster.security.content-security-policy}")
+    String contentSecurityPolicy;
+
+    @Test
+    public void answerOfTheApiIsKeptFromTheCaches() {
+        HttpResponse<?> response = exchange(client, asUser(HttpRequest.GET("/api/security-header-test")));
+
+        assertThat(response.status().getCode()).isEqualTo(HttpStatus.OK.getCode());
+        assertThat(response.header(HttpHeaders.CACHE_CONTROL)).isEqualTo("no-cache, no-store, max-age=0, must-revalidate");
+        assertThat(response.header(HttpHeaders.PRAGMA)).isEqualTo("no-cache");
+        assertThat(response.header(HttpHeaders.EXPIRES)).isEqualTo("0");
+        assertThat(response.header("Content-Security-Policy")).isEqualTo(contentSecurityPolicy);
+        assertThat(response.header("Referrer-Policy")).isEqualTo("strict-origin-when-cross-origin");
+        assertThat(response.header("X-Frame-Options")).isEqualTo("<%= skipClient ? 'DENY' : 'SAMEORIGIN' %>");
+        assertThat(response.header("Strict-Transport-Security")).isNull();
+    }
+
+    @Test
+    public void fileKeepsTheCachingOfTheServer() {
+        HttpResponse<?> response = exchange(client, asUser(HttpRequest.GET("/api/security-header-test/file")));
+
+        assertThat(response.status().getCode()).isEqualTo(HttpStatus.OK.getCode());
+        assertThat(response.header(HttpHeaders.CACHE_CONTROL)).isNotNull().doesNotContain("no-store");
+        assertThat(response.header(HttpHeaders.PRAGMA)).isNull();
+    }
+
+<%_ if (!skipClient) { _%>
+    @Test
+    public void pageOfTheClientIsKeptFromTheCaches() {
+        for (String path : List.of("/", "/index.html", "/admin/user-management")) {
+            HttpResponse<?> response = exchange(client, HttpRequest.GET(path));
+
+            assertThat(response.status().getCode()).as(path).isEqualTo(HttpStatus.OK.getCode());
+            assertThat(response.header(HttpHeaders.CACHE_CONTROL)).as(path).isEqualTo("no-cache, no-store, max-age=0, must-revalidate");
+            assertThat(response.header(HttpHeaders.PRAGMA)).as(path).isEqualTo("no-cache");
+            assertThat(response.header(HttpHeaders.EXPIRES)).as(path).isEqualTo("0");
+        }
+    }
+
+<%_ } _%>
+    @Controller("/api/security-header-test")
+    @Requires(property = "spec.name", value = "SecurityHeaderFilterIT")
+    static class SecurityHeaderTestController {
+
+        @Get
+        Map<String, String> answer() {
+            return Map.of("answer", "ok");
+        }
+
+        @Get("/file")
+        StreamedFile file() {
+            return new StreamedFile(new ByteArrayInputStream("file".getBytes(StandardCharsets.UTF_8)), MediaType.TEXT_PLAIN_TYPE);
+        }
+    }
+}

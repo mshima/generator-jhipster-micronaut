@@ -38,6 +38,7 @@ export default class extends BaseApplicationGenerator {
                 'security/JHipsterEndSessionEndpoint.java',
                 'security/Logout.java',
                 'security/oauth2/CallbackStateFilter.java',
+                'security/CsrfCookieFilter.java',
                 'security/CsrfCookieSecureListener.java',
                 'security/LoginCookieCsrfTokenResolver.java',
                 'security/LoginCookieCsrfTokenValidator.java',

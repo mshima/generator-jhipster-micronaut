@@ -1,27 +1,53 @@
 package <%= packageName %>.security;
 
-<%_ if (!skipClient) { _%>
 import io.micronaut.context.annotation.Value;
-<%_ } _%>
 import io.micronaut.core.order.Ordered;
+import io.micronaut.http.HttpHeaders;
+import io.micronaut.http.HttpRequest;
+import io.micronaut.http.HttpStatus;
+import io.micronaut.http.MediaType;
 import io.micronaut.http.MutableHttpResponse;
 import io.micronaut.http.annotation.ResponseFilter;
 import io.micronaut.http.annotation.ServerFilter;
 import io.micronaut.http.filter.ServerFilterPhase;
+import io.micronaut.http.server.types.files.FileCustomizableResponseType;
+<%_ if (!skipClient) { _%>
+import java.util.Set;
+<%_ } _%>
 
 /**
- * The security headers of every response, the ones the JHipster reference application sends.
+ * The security headers of every response, the ones the JHipster reference application sends, with the
+ * {@code Referrer-Policy} and the {@code Content-Security-Policy} in every application.
  */
 @ServerFilter(ServerFilter.MATCH_ALL_PATTERN)
 public class SecurityHeaderFilter implements Ordered {
 <%_ if (!skipClient) { _%>
+
+  <%_ if (locals.clientFrameworkAngular) { _%>
+    /** The files of the client whose name tells no version, and its service worker, which tells the version. */
+  <%_ } else { _%>
+    /** The files of the client whose name tells no version. */
+  <%_ } _%>
+    private static final Set<String> NOT_CACHED_FILES = Set.of(
+        "/favicon.ico",
+        "/manifest.webapp",
+  <%_ if (locals.clientFrameworkAngular) { _%>
+        "/robots.txt",
+        "/ngsw-worker.js",
+        "/ngsw.json",
+        "/safety-worker.js",
+        "/worker-basic.min.js"
+  <%_ } else { _%>
+        "/robots.txt"
+  <%_ } _%>
+    );
+<%_ } _%>
 
     private final String contentSecurityPolicy;
 
     public SecurityHeaderFilter(@Value("${jhipster.security.content-security-policy}") String contentSecurityPolicy) {
         this.contentSecurityPolicy = contentSecurityPolicy;
     }
-<%_ } _%>
 
     @Override
     public int getOrder() {
@@ -29,19 +55,66 @@ public class SecurityHeaderFilter implements Ordered {
     }
 
     @ResponseFilter
-    public void addSecurityHeaders(MutableHttpResponse<?> response) {
+    public void addSecurityHeaders(HttpRequest<?> request, MutableHttpResponse<?> response) {
         response.header("X-Content-Type-Options", "nosniff");
         response.header("X-XSS-Protection", "0");
 <%_ if (skipClient) { _%>
         response.header("X-Frame-Options", "DENY");
 <%_ } else { _%>
         response.header("X-Frame-Options", "SAMEORIGIN");
+<%_ } _%>
         response.header("Content-Security-Policy", contentSecurityPolicy);
         response.header("Referrer-Policy", "strict-origin-when-cross-origin");
+<%_ if (!skipClient) { _%>
         response.header(
             "Permissions-Policy",
             "camera=(), fullscreen=(self), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), midi=(), payment=(), sync-xhr=()"
         );
 <%_ } _%>
+        if (request.isSecure()) {
+            response.header("Strict-Transport-Security", "max-age=31536000 ; includeSubDomains");
+        }
+        if (hasNoCaching(request, response)) {
+            response.header(HttpHeaders.CACHE_CONTROL, "no-cache, no-store, max-age=0, must-revalidate");
+            response.header(HttpHeaders.PRAGMA, "no-cache");
+            response.header(HttpHeaders.EXPIRES, "0");
+        }
     }
+
+    /**
+     * Whether an answer is to be kept from the caches: unless it tells its own caching, is not modified, or is a file
+     * (of the client), whose caching the server sets as it writes it.
+     */
+    private static boolean hasNoCaching(HttpRequest<?> request, MutableHttpResponse<?> response) {
+        HttpHeaders headers = response.getHeaders();
+        return (
+            response.status() != HttpStatus.NOT_MODIFIED &&
+            !headers.contains(HttpHeaders.CACHE_CONTROL) &&
+            !headers.contains(HttpHeaders.EXPIRES) &&
+            !headers.contains(HttpHeaders.PRAGMA) &&
+            !(response.getBody().orElse(null) instanceof FileCustomizableResponseType file && isCachedFile(request, file))
+        );
+    }
+
+    /**
+<%_ if (!skipClient) { _%>
+     * Whether a file keeps the caching of the server: not the page of the client ({@code index.html}, at {@code /} and at
+     * the paths of the client), never cached as in the JHipster reference application, nor its files whose name tells no
+  <%_ if (locals.clientFrameworkAngular) { _%>
+     * version and its service worker.
+  <%_ } else { _%>
+     * version.
+  <%_ } _%>
+     */
+    private static boolean isCachedFile(HttpRequest<?> request, FileCustomizableResponseType file) {
+        return !MediaType.TEXT_HTML.equals(file.getMediaType().getName()) && !NOT_CACHED_FILES.contains(request.getPath());
+    }
+<%_ } else { _%>
+     * Whether a file keeps the caching of the server: not the page of the client ({@code index.html}, at {@code /} and at
+     * the paths of the client), never cached as in the JHipster reference application.
+     */
+    private static boolean isCachedFile(HttpRequest<?> request, FileCustomizableResponseType file) {
+        return !MediaType.TEXT_HTML.equals(file.getMediaType().getName());
+    }
+<%_ } _%>
 }

@@ -2,22 +2,29 @@ package <%= packageName %>.security;
 
 import static org.assertj.core.api.Assertions.*;
 
+import io.micronaut.http.HttpHeaders;
+import io.micronaut.http.HttpRequest;
+import io.micronaut.http.HttpStatus;
+import io.micronaut.http.MediaType;
 import io.micronaut.http.MutableHttpResponse;
+import io.micronaut.http.server.types.files.StreamedFile;
 import io.micronaut.http.simple.SimpleHttpResponseFactory;
+import java.io.ByteArrayInputStream;
+<%_ if (!skipClient) { _%>
+import java.util.List;
+<%_ } _%>
 import org.junit.jupiter.api.Test;
 
 class SecurityHeaderFilterTest {
-<%_ if (!skipClient) { _%>
 
     private static final String CONTENT_SECURITY_POLICY = "default-src 'self'";
-<%_ } _%>
 
-    private final SecurityHeaderFilter subject = new SecurityHeaderFilter(<% if (!skipClient) { %>CONTENT_SECURITY_POLICY<% } %>);
+    private final SecurityHeaderFilter subject = new SecurityHeaderFilter(CONTENT_SECURITY_POLICY);
 
     @Test
     public void assertSecurityHeadersAreAdded() {
         MutableHttpResponse<Object> response = new SimpleHttpResponseFactory().ok();
-        subject.addSecurityHeaders(response);
+        subject.addSecurityHeaders(HttpRequest.GET("http://localhost/api/test"), response);
 
         assertThat(response.header("X-Content-Type-Options")).isEqualTo("nosniff");
         assertThat(response.header("X-XSS-Protection")).isEqualTo("0");
@@ -25,12 +32,102 @@ class SecurityHeaderFilterTest {
         assertThat(response.header("X-Frame-Options")).isEqualTo("DENY");
 <%_ } else { _%>
         assertThat(response.header("X-Frame-Options")).isEqualTo("SAMEORIGIN");
+<%_ } _%>
         assertThat(response.header("Content-Security-Policy")).isEqualTo(CONTENT_SECURITY_POLICY);
         assertThat(response.header("Referrer-Policy")).isEqualTo("strict-origin-when-cross-origin");
+<%_ if (!skipClient) { _%>
         assertThat(response.header("Permissions-Policy")).isEqualTo(
             "camera=(), fullscreen=(self), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), midi=(), payment=(), sync-xhr=()"
         );
 <%_ } _%>
         assertThat(response.getHeaders().contains("Feature-Policy")).isFalse();
+        assertThat(response.getHeaders().contains("Strict-Transport-Security")).isFalse();
+    }
+
+    @Test
+    public void answerIsKeptFromTheCaches() {
+        MutableHttpResponse<Object> response = new SimpleHttpResponseFactory().ok();
+        subject.addSecurityHeaders(HttpRequest.GET("http://localhost/api/test"), response);
+
+        assertThat(response.header(HttpHeaders.CACHE_CONTROL)).isEqualTo("no-cache, no-store, max-age=0, must-revalidate");
+        assertThat(response.header(HttpHeaders.PRAGMA)).isEqualTo("no-cache");
+        assertThat(response.header(HttpHeaders.EXPIRES)).isEqualTo("0");
+    }
+
+    @Test
+    public void answerTellingItsOwnCachingKeepsIt() {
+        MutableHttpResponse<Object> response = new SimpleHttpResponseFactory().ok().header(HttpHeaders.CACHE_CONTROL, "max-age=60");
+        subject.addSecurityHeaders(HttpRequest.GET("http://localhost/api/test"), response);
+
+        assertThat(response.header(HttpHeaders.CACHE_CONTROL)).isEqualTo("max-age=60");
+        assertThat(response.getHeaders().contains(HttpHeaders.PRAGMA)).isFalse();
+        assertThat(response.getHeaders().contains(HttpHeaders.EXPIRES)).isFalse();
+    }
+
+    @Test
+    public void fileAndNotModifiedAnswerAreLeftToTheServer() {
+        MutableHttpResponse<Object> file = new SimpleHttpResponseFactory().ok(
+            new StreamedFile(new ByteArrayInputStream(new byte[0]), MediaType.TEXT_PLAIN_TYPE)
+        );
+        MutableHttpResponse<Object> notModified = new SimpleHttpResponseFactory().status(HttpStatus.NOT_MODIFIED);
+        subject.addSecurityHeaders(HttpRequest.GET("http://localhost/index.html"), file);
+        subject.addSecurityHeaders(HttpRequest.GET("http://localhost/index.html"), notModified);
+
+        assertThat(file.getHeaders().contains(HttpHeaders.CACHE_CONTROL)).isFalse();
+        assertThat(notModified.getHeaders().contains(HttpHeaders.CACHE_CONTROL)).isFalse();
+    }
+
+    @Test
+    public void pageOfTheClientIsKeptFromTheCaches() {
+        MutableHttpResponse<Object> page = new SimpleHttpResponseFactory().ok(
+            new StreamedFile(new ByteArrayInputStream(new byte[0]), MediaType.TEXT_HTML_TYPE)
+        );
+        subject.addSecurityHeaders(HttpRequest.GET("http://localhost/"), page);
+
+        assertThat(page.header(HttpHeaders.CACHE_CONTROL)).isEqualTo("no-cache, no-store, max-age=0, must-revalidate");
+        assertThat(page.header(HttpHeaders.PRAGMA)).isEqualTo("no-cache");
+        assertThat(page.header(HttpHeaders.EXPIRES)).isEqualTo("0");
+    }
+<%_ if (!skipClient) { _%>
+
+    @Test
+    public void filesWithoutAVersionAreKeptFromTheCaches() {
+        for (String path : List.of("/favicon.ico", "/manifest.webapp", "/robots.txt")) {
+            MutableHttpResponse<Object> file = new SimpleHttpResponseFactory().ok(
+                new StreamedFile(new ByteArrayInputStream(new byte[0]), MediaType.TEXT_PLAIN_TYPE)
+            );
+            subject.addSecurityHeaders(HttpRequest.GET("http://localhost" + path), file);
+
+            assertThat(file.header(HttpHeaders.CACHE_CONTROL)).as(path).isEqualTo("no-cache, no-store, max-age=0, must-revalidate");
+        }
+        MutableHttpResponse<Object> licenses = new SimpleHttpResponseFactory().ok(
+            new StreamedFile(new ByteArrayInputStream(new byte[0]), MediaType.TEXT_PLAIN_TYPE)
+        );
+        subject.addSecurityHeaders(HttpRequest.GET("http://localhost/3rdpartylicenses.txt"), licenses);
+
+        assertThat(licenses.getHeaders().contains(HttpHeaders.CACHE_CONTROL)).isFalse();
+    }
+<%_ } _%>
+<%_ if (locals.clientFrameworkAngular) { _%>
+
+    @Test
+    public void serviceWorkerIsKeptFromTheCaches() {
+        for (String path : List.of("/ngsw-worker.js", "/ngsw.json", "/safety-worker.js", "/worker-basic.min.js")) {
+            MutableHttpResponse<Object> file = new SimpleHttpResponseFactory().ok(
+                new StreamedFile(new ByteArrayInputStream(new byte[0]), MediaType.APPLICATION_JSON_TYPE)
+            );
+            subject.addSecurityHeaders(HttpRequest.GET("http://localhost" + path), file);
+
+            assertThat(file.header(HttpHeaders.CACHE_CONTROL)).as(path).isEqualTo("no-cache, no-store, max-age=0, must-revalidate");
+        }
+    }
+<%_ } _%>
+
+    @Test
+    public void answerOverHttpsHasStrictTransportSecurity() {
+        MutableHttpResponse<Object> response = new SimpleHttpResponseFactory().ok();
+        subject.addSecurityHeaders(HttpRequest.GET("https://www.example.com/api/test"), response);
+
+        assertThat(response.header("Strict-Transport-Security")).isEqualTo("max-age=31536000 ; includeSubDomains");
     }
 }

@@ -452,6 +452,9 @@ exports[`SubGenerator server of micronaut JHipster blueprint > run > should succ
   "src/test/java/com/mycompany/myapp/security/PathSecurityRuleIT.java": {
     "stateCleared": "modified",
   },
+  "src/test/java/com/mycompany/myapp/security/SecurityHeaderFilterIT.java": {
+    "stateCleared": "modified",
+  },
   "src/test/java/com/mycompany/myapp/security/SecurityHeaderFilterTest.java": {
     "stateCleared": "modified",
   },

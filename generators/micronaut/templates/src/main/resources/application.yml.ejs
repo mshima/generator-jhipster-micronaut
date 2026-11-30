@@ -277,19 +277,15 @@ jhipster:
     name: '<%= skipClient ? camelizedBaseName : (locals.frontendAppName ?? camelizedBaseName) %>'
   mail:
     from: <%= baseName %>@localhost
-<%_ if (!skipClient || authenticationTypeOauth2) { _%>
   security:
-  <%_ if (!skipClient) { _%>
     # The Content-Security-Policy header of every response (SecurityHeaderFilter)
     content-security-policy: "default-src 'self'; frame-src 'self' data:; script-src 'self' 'unsafe-inline' 'unsafe-eval'<%- locals.microfrontend && locals.clientFrameworkAngular ? ' blob:' : '' %> https://storage.googleapis.com; style-src 'self'<%- (locals.clientTheme ?? 'none') !== 'none' ? ' https://fonts.googleapis.com' : '' %> 'unsafe-inline'; img-src 'self' data:; font-src 'self'<%- (locals.clientTheme ?? 'none') !== 'none' ? ' https://fonts.gstatic.com' : '' %> data:"
-  <%_ } _%>
-  <%_ if (authenticationTypeOauth2) { _%>
+<%_ if (authenticationTypeOauth2) { _%>
     oauth2:
       # An access token of the identity provider is accepted with one of these in its audience
       audience:
         - account
         - api://default
-  <%_ } _%>
 <%_ } _%>
 # ===================================================================
 # Application specific properties

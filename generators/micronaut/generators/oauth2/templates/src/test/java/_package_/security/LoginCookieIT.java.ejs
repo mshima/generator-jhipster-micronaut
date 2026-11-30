@@ -208,6 +208,62 @@ public class LoginCookieIT {
     }
 
     @Test
+    public void withTheLoginCookieAndWithoutTheCsrfCookieASafeRequestGetsItAndAChangePasses() {
+        String login = loginCookie();
+        HttpResponse<?> safe = exchange(client, HttpRequest.GET("/api/login-cookie-it").cookie(Cookie.of("JWT", login)));
+
+        assertThat(safe.status().getCode()).isEqualTo(HttpStatus.OK.getCode());
+        String csrf = csrfCookie(safe).orElseThrow(() -> new AssertionError("No CSRF cookie"));
+        HttpResponse<?> response = exchange(
+            client,
+            request(HttpMethod.POST).cookie(Cookie.of("JWT", login)).cookie(Cookie.of("XSRF-TOKEN", csrf)).header("X-XSRF-TOKEN", csrf)
+        );
+
+        assertThat(response.status().getCode()).isEqualTo(HttpStatus.OK.getCode());
+    }
+
+    @Test
+    public void csrfCookieIsGivenOnlyToASafeAcceptedRequestOfTheLoginWithoutIt() {
+        String login = loginCookie();
+        String csrf = csrfTokenGenerator.generateCsrfToken(HttpRequest.GET("/"));
+        Map<String, HttpResponse<?>> responses = Map.of(
+            "change",
+            exchange(client, request(HttpMethod.POST).cookie(Cookie.of("JWT", login))),
+            "refused",
+            exchange(client, HttpRequest.GET("/api/admin/login-cookie-it").cookie(Cookie.of("JWT", login))),
+            "invalid login cookie",
+            exchange(client, HttpRequest.GET("/api/login-cookie-it").cookie(Cookie.of("JWT", "invalid"))),
+            "invalid login cookie on an open path",
+            exchange(client, HttpRequest.GET("/api/auth-info").cookie(Cookie.of("JWT", "invalid"))),
+            "anonymous",
+            exchange(client, HttpRequest.GET("/api/auth-info")),
+            "with the CSRF cookie",
+            exchange(client, HttpRequest.GET("/api/login-cookie-it").cookie(Cookie.of("JWT", login)).cookie(Cookie.of("XSRF-TOKEN", csrf)))
+        );
+
+        assertThat(responses.get("change").status().getCode()).isEqualTo(HttpStatus.FORBIDDEN.getCode());
+        assertThat(responses.get("refused").status().getCode()).isEqualTo(HttpStatus.FORBIDDEN.getCode());
+        assertThat(responses.get("invalid login cookie").status().getCode()).isEqualTo(HttpStatus.UNAUTHORIZED.getCode());
+        assertThat(responses.get("invalid login cookie on an open path").status().getCode()).isEqualTo(HttpStatus.OK.getCode());
+        assertThat(responses.get("anonymous").status().getCode()).isEqualTo(HttpStatus.OK.getCode());
+        assertThat(responses.get("with the CSRF cookie").status().getCode()).isEqualTo(HttpStatus.OK.getCode());
+        responses.forEach((name, response) -> assertThat(csrfCookie(response)).as(name).isEmpty());
+    }
+
+    /**
+     * The CSRF cookie a response sets.
+     */
+    private static Optional<String> csrfCookie(HttpResponse<?> response) {
+        return response
+            .getHeaders()
+            .getAll(HttpHeaders.SET_COOKIE)
+            .stream()
+            .filter(cookie -> cookie.startsWith("XSRF-TOKEN="))
+            .map(cookie -> cookie.substring("XSRF-TOKEN=".length()).split(";", 2)[0])
+            .findFirst();
+    }
+
+    @Test
     public void csrfCookieIsSecureOverHttpsOnly() {
         LoginCookieProvider<HttpRequest<?>> csrfCookieProvider = loginCookieProviders
             .stream()
@@ -240,6 +296,11 @@ public class LoginCookieIT {
     @Requires(property = "spec.name", value = "LoginCookieIT")
     static class LoginCookieTestController {
 
+        @Get
+        String get() {
+            return "ok";
+        }
+
         @Post
         String post(@Body Map<String, String> body) {
             return "ok";
@@ -257,6 +318,16 @@ public class LoginCookieIT {
 
         @Delete
         String delete(@Body Map<String, String> body) {
+            return "ok";
+        }
+    }
+
+    @Controller("/api/admin/login-cookie-it")
+    @Requires(property = "spec.name", value = "LoginCookieIT")
+    static class LoginCookieTestAdminController {
+
+        @Get
+        String get() {
             return "ok";
         }
     }

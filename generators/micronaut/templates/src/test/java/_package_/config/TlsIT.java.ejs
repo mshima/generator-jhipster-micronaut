@@ -45,5 +45,6 @@ public class TlsIT {
         HttpResponse<?> response = client.exchange(HttpRequest.GET("/management/info")).blockingFirst();
 
         assertThat(response.status().getCode()).isEqualTo(HttpStatus.OK.getCode());
+        assertThat(response.header("Strict-Transport-Security")).isEqualTo("max-age=31536000 ; includeSubDomains");
     }
 }

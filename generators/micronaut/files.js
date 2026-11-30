@@ -196,6 +196,7 @@ export const serverFiles = {
         'security/ManagementEndpointSensitivityIT.java',
         'security/PathSecurityRuleIT.java',
         'security/SecurityUtilsUnitTest.java',
+        'security/SecurityHeaderFilterIT.java',
         'security/SecurityHeaderFilterTest.java',
         'security/TestAuthenticationFetcher.java',
       ],

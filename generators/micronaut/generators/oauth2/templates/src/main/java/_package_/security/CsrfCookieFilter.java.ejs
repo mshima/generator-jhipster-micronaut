@@ -1,0 +1,52 @@
+package <%= packageName %>.security;
+
+import io.micronaut.context.annotation.Requires;
+import io.micronaut.context.annotation.Type;
+import io.micronaut.http.HttpMethod;
+import io.micronaut.http.HttpRequest;
+import io.micronaut.http.MutableHttpResponse;
+import io.micronaut.http.annotation.ResponseFilter;
+import io.micronaut.http.annotation.ServerFilter;
+import io.micronaut.security.csrf.CsrfConfiguration;
+import io.micronaut.security.csrf.repository.CsrfLoginCookieProvider;
+import io.micronaut.security.token.cookie.AccessTokenCookieConfiguration;
+import io.micronaut.security.token.cookie.LoginCookieProvider;
+
+/**
+ * Gives the CSRF cookie (micronaut-security-csrf) to a user logged in without it, like a login from before the CSRF
+ * check: the answer of a safe request ({@code GET}, {@code HEAD}) of an authenticated user that carries the cookie of
+ * the login and no CSRF cookie gets the CSRF cookie the login gives, made by the module. Never a refused answer.
+ */
+@ServerFilter(ServerFilter.MATCH_ALL_PATTERN)
+@Requires(beans = CsrfConfiguration.class)
+public class CsrfCookieFilter {
+
+    private final LoginCookieProvider<HttpRequest<?>> csrfCookieProvider;
+
+    private final CsrfConfiguration csrfConfiguration;
+
+    private final AccessTokenCookieConfiguration cookieConfiguration;
+
+    public CsrfCookieFilter(
+        @Type(CsrfLoginCookieProvider.class) LoginCookieProvider<HttpRequest<?>> csrfCookieProvider,
+        CsrfConfiguration csrfConfiguration,
+        AccessTokenCookieConfiguration cookieConfiguration
+    ) {
+        this.csrfCookieProvider = csrfCookieProvider;
+        this.csrfConfiguration = csrfConfiguration;
+        this.cookieConfiguration = cookieConfiguration;
+    }
+
+    @ResponseFilter
+    public void giveCsrfCookie(HttpRequest<?> request, MutableHttpResponse<?> response) {
+        if (
+            (request.getMethod() == HttpMethod.GET || request.getMethod() == HttpMethod.HEAD) &&
+            response.status().getCode() < 400 &&
+            request.getUserPrincipal().isPresent() &&
+            LoginCookieCsrfTokenResolver.hasLoginCookie(request, cookieConfiguration) &&
+            !request.getCookies().contains(csrfConfiguration.getCookieName())
+        ) {
+            response.cookie(csrfCookieProvider.provideCookie(request));
+        }
+    }
+}

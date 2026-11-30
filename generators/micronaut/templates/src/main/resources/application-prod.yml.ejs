@@ -109,6 +109,15 @@ liquibase:
 micronaut:
   server:
     port: <%- serverPort %>
+<%_ if (!skipClient) { _%>
+    responses:
+      file:
+        # The files of the client kept 1461 days by the browsers and the proxies, as the JHipster reference application;
+        # not its page, its files whose name tells no version<%= locals.clientFrameworkAngular ? ' nor its service worker' : '' %> (SecurityHeaderFilter)
+        cache-seconds: 126230400
+        cache-control:
+          public: true
+<%_ } _%>
 <%_ if (!(authenticationTypeOauth2 && applicationTypeMicroservice)) { _%>
   security:
     token:
