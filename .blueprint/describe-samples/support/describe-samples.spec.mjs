@@ -31,6 +31,20 @@ describe('describe-samples', () => {
     }
   });
 
+  it('should generate the microservice-stack samples as a workspace, a job each with the java version', () => {
+    expect(describeSampleGroups()['microservice-stack']).toEqual({
+      samples: ['microservice-stack-cypress', 'microservice-stack-playwright'],
+    });
+    for (const job of samplesGroupMatrix('microservice-stack').include) {
+      expect(job).toMatchObject({
+        'samples-group': 'microservice-stack',
+        'sample-type': 'jdl',
+        'java-version': '25',
+        generatorOptions: { workspaces: true, monorepository: true },
+      });
+    }
+  });
+
   it('should give the samples of the matrix of every workflow for any change', async () => {
     const changed = await describeChangedSamples(['generators/micronaut/files.js']);
     // A workflow whose samples are all disabled, like the parity ones, has no job.

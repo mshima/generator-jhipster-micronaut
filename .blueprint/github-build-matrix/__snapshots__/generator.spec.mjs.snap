@@ -1,8 +1,60 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
+exports[`generator - github-build-matrix > with microservice-stack > should match matrix value 1`] = `
+{
+  "include": [
+    {
+      "default-environment": "prod",
+      "generatorOptions": {
+        "monorepository": true,
+        "workspaces": true,
+      },
+      "java-version": "25",
+      "job-name": "microservice-stack-cypress",
+      "jwt-secret-key": "ZjY4MTM4YjI5YzMwZjhjYjI2OTNkNTRjMWQ5Y2Q0Y2YwOWNmZTE2NzRmYzU3NTMwM2NjOTE3MTllOTM3MWRkMzcyYTljMjVmNmQ0Y2MxOTUzODc0MDhhMTlkMDIxMzI2YzQzZDM2ZDE3MmQ3NjVkODk3OTVmYzljYTQyZDNmMTQ=",
+      "node-version": "24.22.3",
+      "npm-version": "12.2.3",
+      "os": "ubuntu-latest",
+      "sample": "microservice-stack-cypress",
+      "sample-type": "jdl",
+      "samples-group": "microservice-stack",
+    },
+    {
+      "default-environment": "prod",
+      "generatorOptions": {
+        "monorepository": true,
+        "workspaces": true,
+      },
+      "java-version": "25",
+      "job-name": "microservice-stack-playwright",
+      "jwt-secret-key": "ZjY4MTM4YjI5YzMwZjhjYjI2OTNkNTRjMWQ5Y2Q0Y2YwOWNmZTE2NzRmYzU3NTMwM2NjOTE3MTllOTM3MWRkMzcyYTljMjVmNmQ0Y2MxOTUzODc0MDhhMTlkMDIxMzI2YzQzZDM2ZDE3MmQ3NjVkODk3OTVmYzljYTQyZDNmMTQ=",
+      "node-version": "24.22.3",
+      "npm-version": "12.2.3",
+      "os": "ubuntu-latest",
+      "sample": "microservice-stack-playwright",
+      "sample-type": "jdl",
+      "samples-group": "microservice-stack",
+    },
+  ],
+}
+`;
+
 exports[`generator - github-build-matrix > with parity > should match matrix value 1`] = `
 {
-  "include": [],
+  "include": [
+    {
+      "default-environment": "prod",
+      "java-version": "25",
+      "job-name": "monolith-jwt-jdl-entities",
+      "jwt-secret-key": "ZjY4MTM4YjI5YzMwZjhjYjI2OTNkNTRjMWQ5Y2Q0Y2YwOWNmZTE2NzRmYzU3NTMwM2NjOTE3MTllOTM3MWRkMzcyYTljMjVmNmQ0Y2MxOTUzODc0MDhhMTlkMDIxMzI2YzQzZDM2ZDE3MmQ3NjVkODk3OTVmYzljYTQyZDNmMTQ=",
+      "node-version": "24.22.3",
+      "npm-version": "12.2.3",
+      "os": "ubuntu-latest",
+      "sample": "monolith-jwt-jdl-entities",
+      "sample-type": "jdl",
+      "samples-group": "parity",
+    },
+  ],
 }
 `;
 

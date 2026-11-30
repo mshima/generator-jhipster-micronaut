@@ -1,0 +1,8 @@
+{
+  "microservice-stack-cypress": {
+    "generatorOptions": { "workspaces": true, "monorepository": true }
+  },
+  "microservice-stack-playwright": {
+    "generatorOptions": { "workspaces": true, "monorepository": true }
+  }
+}
