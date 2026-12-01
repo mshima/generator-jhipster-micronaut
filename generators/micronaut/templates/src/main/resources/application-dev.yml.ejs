@@ -13,41 +13,18 @@
 const { sqlDb } = MN_CONSTANTS;
 _%>
 <%_ if (databaseTypeSql) { _%>
-<%_
-  const dbInfo = sqlDb[devDatabaseType];
-
-  const dbUrlConfig = {
-    databaseName: baseName,
-    hostname: 'localhost'
-  };
-
-  let dbUser = 'root';
-  let dbPass = '';
-
-  if (devDatabaseType === 'postgresql') {
-    dbUser = baseName;
-  }
-  if (devDatabaseType === 'mariadb') {
-    dbPass = 'password';
-  }
-
-  if (devDatabaseType === 'h2Disk' || devDatabaseType === 'h2Memory') {
-    dbUser = baseName;
-    dbUrlConfig.databaseName = lowercaseBaseName;
-    if (devDatabaseType === 'h2Disk' && buildTool === 'gradle') {
-      dbUrlConfig.localDirectory = `./${temporaryDir}/h2db/db`;
-    }
-    if (devDatabaseType === 'h2Disk' && buildTool === 'maven') {
-      dbUrlConfig.localDirectory = `./h2db/db`;
-    }
-  }
-
-_%>
+  <%_ const dbInfo = sqlDb[devDatabaseType]; _%>
 datasources:
   default:
     url: "<%- devJdbcUrl %>"
-    username: "<%=dbUser%>"
-    password: "<%=dbPass%>"
+  <%_ if (devDatabaseTypeH2Any) { _%>
+    username: '<%= devDatabaseUsername %>'
+    password: '<%= devDatabasePassword %>'
+  <%_ } else { _%>
+    # The sample credentials of application-secret-samples.yml
+    username: ${jdbc.username}
+    password: ${jdbc.password}
+  <%_ } _%>
     driverClassName: "<%=dbInfo.driver%>"
     poolName: Hikari
     autoCommit: false
@@ -97,15 +74,6 @@ logger:
 micronaut:
   server:
     port: <%- serverPort %>
-<%_ if (!(authenticationTypeOauth2 && applicationTypeMicroservice)) { _%>
-  security:
-    token:
-      jwt:
-        signatures:
-          secret:
-            generator:
-              secret: ${jhipster.security.authentication.jwt.base64-secret:<%= jwtSecretKey %>}
-<%_ } _%>
 
 # ===================================================================
 # JHipster specific properties

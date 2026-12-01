@@ -80,7 +80,6 @@ micronaut:
       enabled: true
       clients:
         oidc:
-          client-secret: web_app
           client-id: web_app
           openid:
             issuer: http://localhost:9080/realms/jhipster
@@ -149,16 +148,26 @@ To build the final jar and optimize the <%= baseName %> application for producti
 <%_ if (!skipClient) { _%>
 This will concatenate and minify the client CSS and JavaScript files. It will also modify `index.html` so it references these new files.
 <%_ } _%>
-To ensure everything worked, run:
+To ensure everything worked, run it in the `prod` and `secret-samples` environments:
 
 ```
 <%_ if (buildToolMaven) { _%>
-java -jar target/*.jar
+MICRONAUT_ENVIRONMENTS=prod,secret-samples java -jar target/*.jar
 <%_ } _%>
 <%_ if (buildToolGradle) { _%>
-java -jar build/libs/*.jar
+MICRONAUT_ENVIRONMENTS=prod,secret-samples java -jar build/libs/*.jar
 <%_ } _%>
 ```
+
+The `secret-samples` environment, in `src/main/resources/application-secret-samples.yml`, holds sample passwords and secrets, for development and tests only: the `dev` environment gets it, and so do the end-to-end tests and `src/main/docker/app.yml`.
+<%_
+const secretVariables = [];
+if (!(authenticationTypeOauth2 && applicationTypeMicroservice)) secretVariables.push('JHIPSTER_SECURITY_AUTHENTICATION_JWT_BASE64_SECRET');
+if (databaseTypeSql) secretVariables.push('JDBC_USERNAME', 'JDBC_PASSWORD');
+if (authenticationTypeOauth2 && !applicationTypeMicroservice) secretVariables.push('MICRONAUT_SECURITY_OAUTH2_CLIENTS_OIDC_CLIENT_SECRET');
+if (serviceDiscoveryEureka) secretVariables.push('JHIPSTER_REGISTRY_PASSWORD');
+_%>
+To run the application in production, do not activate it: provide your own passwords and secrets to the `prod` environment instead, for example with environment variables<%- secretVariables.length > 0 ? ` (${secretVariables.map(name => `\`${name}\``).join(', ')})` : '' %>.
 
 <% if (!skipClient) { %>Then navigate to [http://localhost:<%= serverPort %>](http://localhost:<%= serverPort %>) in your browser.
 <% } %>

@@ -1,34 +1,80 @@
 package <%= packageName %>.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
+<%_ if (!(authenticationTypeOauth2 && applicationTypeMicroservice)) { _%>
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+<%_ } _%>
 
 import io.micronaut.context.ApplicationContext;
+import io.micronaut.context.env.Environment;
 import org.junit.jupiter.api.Test;
 
 /**
- * Tests of the environment of an application started without any: {@code dev}, and only then.
+ * Tests of the environments of an application started without any: {@code dev} with the sample secrets of
+ * {@code secret-samples}, and only then; and of {@code secret-samples}, added to a given {@code dev}, never to
+ * {@code prod}.
  */
 class DefaultEnvironmentTest {
 
+<%_ if (!(authenticationTypeOauth2 && applicationTypeMicroservice)) { _%>
+    private static final String JWT_SECRET = "jhipster.security.authentication.jwt.base64-secret";
+
+    private static final String SIGNING_SECRET = "micronaut.security.token.jwt.signatures.secret.generator.secret";
+
+<%_ } _%>
     @Test
-    void withoutEnvironmentsTheApplicationRunsInDev() {
-        // Without the environment the tests deduce from the stack, as the application starts
-        try (ApplicationContext context = ApplicationContext.builder().deduceEnvironment(false).build()) {
-            assertThat(context.getEnvironment().getActiveNames()).contains("dev");
+    void withoutEnvironmentsTheApplicationRunsInDevWithTheSecretSamples() {
+        // Without the environment the tests deduce from the stack, as the application starts; without the distributed
+        // configuration, which the environment reads when it starts
+        try (ApplicationContext context = ApplicationContext.builder().deduceEnvironment(false).bootstrapEnvironment(false).build()) {
+            assertThat(context.getEnvironment().getActiveNames()).contains("dev", "secret-samples");
+<%_ if (!(authenticationTypeOauth2 && applicationTypeMicroservice)) { _%>
+            assertThat(context.getEnvironment().start().getProperty(JWT_SECRET, String.class)).isNotEmpty();
+<%_ } _%>
         }
     }
 
     @Test
     void givenEnvironmentsReplaceTheDefault() {
-        try (ApplicationContext context = ApplicationContext.builder().environments("prod").build()) {
-            assertThat(context.getEnvironment().getActiveNames()).contains("prod").doesNotContain("dev");
+        // Without the environment the tests deduce from the stack, whose configuration has a secret; without the
+        // distributed configuration
+        try (
+            ApplicationContext context = ApplicationContext.builder()
+                .deduceEnvironment(false)
+                .bootstrapEnvironment(false)
+                .environments("prod")
+                .build()
+        ) {
+            assertThat(context.getEnvironment().getActiveNames()).contains("prod").doesNotContain("dev", "secret-samples");
+<%_ if (!(authenticationTypeOauth2 && applicationTypeMicroservice)) { _%>
+            // In production the secret is given, never a sample one: without it the application does not start
+            Environment environment = context.getEnvironment().start();
+            assertThatThrownBy(() -> environment.getProperty(SIGNING_SECRET, String.class)).hasMessageContaining(
+                "Could not resolve placeholder ${" + JWT_SECRET + "}"
+            );
+<%_ } _%>
+        }
+    }
+
+    @Test
+    void aGivenDevGetsTheSecretSamples() {
+        String previous = System.getProperty(Environment.ENVIRONMENTS_PROPERTY);
+        System.setProperty(Environment.ENVIRONMENTS_PROPERTY, "dev");
+        try (ApplicationContext context = ApplicationContext.builder().deduceEnvironment(false).build()) {
+            assertThat(context.getEnvironment().getActiveNames()).contains("dev", "secret-samples");
+        } finally {
+            if (previous == null) {
+                System.clearProperty(Environment.ENVIRONMENTS_PROPERTY);
+            } else {
+                System.setProperty(Environment.ENVIRONMENTS_PROPERTY, previous);
+            }
         }
     }
 
     @Test
     void theTestsDoNotRunInDev() {
         try (ApplicationContext context = ApplicationContext.builder().environments("test").build()) {
-            assertThat(context.getEnvironment().getActiveNames()).doesNotContain("dev");
+            assertThat(context.getEnvironment().getActiveNames()).doesNotContain("dev", "secret-samples");
         }
     }
 }

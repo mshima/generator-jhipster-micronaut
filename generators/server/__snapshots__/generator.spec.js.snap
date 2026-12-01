@@ -365,6 +365,9 @@ exports[`SubGenerator server of micronaut JHipster blueprint > run > should succ
   "src/main/resources/application-prod.yml": {
     "stateCleared": "modified",
   },
+  "src/main/resources/application-secret-samples.yml": {
+    "stateCleared": "modified",
+  },
   "src/main/resources/application-tls-samples.yml": {
     "stateCleared": "modified",
   },

@@ -365,6 +365,9 @@ exports[`SubGenerator server of micronaut JHipster blueprint > run > should succ
   "src/main/resources/application-prod.yml": {
     "stateCleared": "modified",
   },
+  "src/main/resources/application-secret-samples.yml": {
+    "stateCleared": "modified",
+  },
   "src/main/resources/application-tls-samples.yml": {
     "stateCleared": "modified",
   },
@@ -937,6 +940,9 @@ exports[`SubGenerator server of micronaut JHipster blueprint > with gradle build
   "src/main/resources/application-prod.yml": {
     "stateCleared": "modified",
   },
+  "src/main/resources/application-secret-samples.yml": {
+    "stateCleared": "modified",
+  },
   "src/main/resources/application-tls-samples.yml": {
     "stateCleared": "modified",
   },
@@ -1474,6 +1480,9 @@ exports[`SubGenerator server of micronaut JHipster blueprint > with maven build 
     "stateCleared": "modified",
   },
   "src/main/resources/application-prod.yml": {
+    "stateCleared": "modified",
+  },
+  "src/main/resources/application-secret-samples.yml": {
     "stateCleared": "modified",
   },
   "src/main/resources/application-tls-samples.yml": {
@@ -2031,6 +2040,9 @@ exports[`SubGenerator server of micronaut JHipster blueprint > with some entitie
     "stateCleared": "modified",
   },
   "src/main/resources/application-prod.yml": {
+    "stateCleared": "modified",
+  },
+  "src/main/resources/application-secret-samples.yml": {
     "stateCleared": "modified",
   },
   "src/main/resources/application-tls-samples.yml": {

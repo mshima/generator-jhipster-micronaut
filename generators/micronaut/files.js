@@ -51,6 +51,7 @@ export const serverFiles = {
         { file: 'application-tls.yml' },
         { file: 'application-tls-samples.yml' },
         { file: 'application-prod.yml' },
+        { file: 'application-secret-samples.yml' },
       ],
     }),
     javaTestResourceTemplatesBlock({
@@ -61,6 +62,10 @@ export const serverFiles = {
     javaMainResourceTemplatesBlock({
       condition: generator => generator.serviceDiscoveryAny,
       templates: [{ file: 'bootstrap.yml' }],
+    }),
+    javaMainResourceTemplatesBlock({
+      condition: generator => generator.serviceDiscoveryEureka,
+      templates: [{ file: 'bootstrap-secret-samples.yml' }],
     }),
     javaTestResourceTemplatesBlock({
       condition: generator => generator.serviceDiscoveryAny,

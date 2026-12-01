@@ -16,10 +16,8 @@ consul:
 <%_ } _%>
 
 <%_ if (serviceDiscoveryType === 'eureka') { _%>
-jhipster:
-  registry:
-    password: admin
-
+# The password of the registry, jhipster.registry.password, has no default: bootstrap-secret-samples.yml has the sample
+# one, else give it with the JHIPSTER_REGISTRY_PASSWORD environment variable
 spring:
   cloud:
     config:

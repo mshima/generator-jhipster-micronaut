@@ -24,15 +24,34 @@ public class <%= mainClass %> {
     private static final Logger log = LoggerFactory.getLogger(<%= mainClass %>.class);
 
     /**
-     * The environment of an application started without any: {@code dev}. The environments are given by the
-     * {@code MICRONAUT_ENVIRONMENTS} environment variable or the {@code micronaut.environments} system property.
+     * The environments of an application started without any: {@code dev}, with the sample secrets of
+     * {@code secret-samples} (application-secret-samples.yml). The environments are given by the
+     * {@code MICRONAUT_ENVIRONMENTS} environment variable or the {@code micronaut.environments} system property: given
+     * with {@code dev}, {@code secret-samples} is added to them.
      */
     @ContextConfigurer
     public static class DefaultEnvironmentConfigurer implements ApplicationContextConfigurer {
 
+        /**
+         * The environment of the sample passwords and secrets, for development and tests only.
+         */
+        public static final String SECRET_SAMPLES = "secret-samples";
+
         @Override
         public void configure(ApplicationContextBuilder builder) {
-            builder.defaultEnvironments(JHipsterConstants.SPRING_PROFILE_DEVELOPMENT);
+            builder.defaultEnvironments(JHipsterConstants.SPRING_PROFILE_DEVELOPMENT, SECRET_SAMPLES);
+            Set<String> given = new HashSet<>();
+            for (String names : new String[] {
+                System.getProperty(Environment.ENVIRONMENTS_PROPERTY),
+                System.getenv(Environment.ENVIRONMENTS_ENV),
+            }) {
+                if (names != null) {
+                    Arrays.stream(names.split(",")).map(String::trim).forEach(given::add);
+                }
+            }
+            if (given.contains(JHipsterConstants.SPRING_PROFILE_DEVELOPMENT) && !given.contains(SECRET_SAMPLES)) {
+                builder.environments(SECRET_SAMPLES);
+            }
         }
     }
 

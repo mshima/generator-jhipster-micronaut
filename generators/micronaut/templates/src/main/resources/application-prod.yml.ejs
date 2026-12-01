@@ -31,26 +31,12 @@ endpoints:
     enabled: false
 
 <%_ if (databaseTypeSql) { _%>
-  <%_ const dbUrlConfig = {
-        databaseName: baseName,
-        hostname: 'localhost'
-      };
-
-      let dbUser = 'root';
-      let dbPass = '';
-
-      if (prodDatabaseType === 'postgresql') {
-        dbUser = baseName;
-      }
-      if (prodDatabaseType === 'mariadb') {
-        dbPass = 'password';
-      }
-  _%>
 datasources:
   default:
     url: ${JDBC_URL:`<%- prodJdbcUrl %>`}
-    username: ${JDBC_USERNAME:<%= dbUser %>}
-    password: ${JDBC_PASSWORD:<%= dbPass %>}
+    # The JDBC_USERNAME and JDBC_PASSWORD environment variables (application-secret-samples.yml has samples)
+    username: ${jdbc.username:}
+    password: ${jdbc.password:}
     driverClassName: "<%= dbInfo.driver %>"
     autoCommit: false
     # The settings of the connection pool are the ones of HikariConfig, under the data source
@@ -117,16 +103,6 @@ micronaut:
         cache-seconds: 126230400
         cache-control:
           public: true
-<%_ } _%>
-<%_ if (!(authenticationTypeOauth2 && applicationTypeMicroservice)) { _%>
-  security:
-    token:
-      jwt:
-        signatures:
-          secret:
-            generator:
-              # As this is the PRODUCTION configuration, you must securely supply the application with a secret.
-              secret: ${jhipster.security.authentication.jwt.base64-secret:<%= jwtSecretKey %>}
 <%_ } _%>
 
 # ===================================================================

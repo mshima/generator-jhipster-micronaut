@@ -87,7 +87,8 @@ micronaut:
         signatures:
           secret:
             generator:
-              # Every environment signs its tokens and refuses the unsigned ones: without a secret, it does not start
+              # Every environment signs its tokens and refuses the unsigned ones: without a secret, it does not start.
+              # It has no default: the secret-samples environment has a sample one (application-secret-samples.yml)
               secret: ${jhipster.security.authentication.jwt.base64-secret}
               base64: true
               jws-algorithm: HS512
@@ -114,7 +115,8 @@ micronaut:
         signatures:
           secret:
             generator:
-              # Every environment signs its tokens and refuses the unsigned ones: without a secret, it does not start
+              # Every environment signs its tokens and refuses the unsigned ones: without a secret, it does not start.
+              # It has no default: the secret-samples environment has a sample one (application-secret-samples.yml)
               secret: ${jhipster.security.authentication.jwt.base64-secret}
               base64: true
               jws-algorithm: HS512
@@ -152,7 +154,7 @@ micronaut:
       enabled: true
       clients:
         oidc:
-          client-secret: web_app
+          # No client-secret by default: the secret-samples environment has a sample (application-secret-samples.yml)
           client-id: web_app
           openid:
             issuer: http://localhost:9080/realms/jhipster

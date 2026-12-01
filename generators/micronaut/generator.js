@@ -239,7 +239,8 @@ export default class extends BaseApplicationGenerator {
         const logLevels = ['ROOT', 'tech.jhipster', application.packageName].map(logger => `-Dlogger.levels.${logger}=OFF`).join(' ');
         // The tests run without the logs of the framework too, as the JHipster reference application
         const testLogLevels = `${logLevels} -Dlogger.levels.io.micronaut=OFF`;
-        const environments = `$npm_package_config_default_environment,e2e${application.e2eTls ? ',tls,tls-samples' : ''}`;
+        // The e2e server gets the sample secrets, as the JHipster reference application (application-secret-samples.yml)
+        const environments = `$npm_package_config_default_environment,e2e${application.e2eTls ? ',tls,tls-samples' : ''},secret-samples`;
         const jvmOptions = application.cacheProviderRedis ? '--add-opens java.base/java.util=ALL-UNNAMED ' : '';
         scripts.set({
           'ci:e2e:server:start': `java ${jvmOptions}-Dmicronaut.environments=${environments} ${logLevels} -jar ${application.javaPackagingDestDir}e2e.$npm_package_config_packaging`,
