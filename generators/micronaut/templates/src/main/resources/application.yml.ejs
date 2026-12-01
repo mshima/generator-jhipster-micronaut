@@ -47,7 +47,7 @@ micronaut:
   # security.oauth2.pkce.cookie.cookie-secure: true
   # security.oauth2.openid.nonce.cookie.cookie-secure: true
 <%_ } else if (authenticationTypeSession) { _%>
-  # Behind that proxy, the cookies of the session and of its CSRF token:
+  # Behind that proxy, the cookies of the session<% if (generateUserManagement) { %> (the remember-me login's follows it)<% } %> and of its CSRF token:
   # session.http.cookie-secure: true
   # security.csrf.cookie-secure: true
 <%_ } _%>

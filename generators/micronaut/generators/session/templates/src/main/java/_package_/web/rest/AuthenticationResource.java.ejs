@@ -1,5 +1,6 @@
 package <%= packageName %>.web.rest;
 
+import <%= packageName %>.security.RememberMeService;
 import io.micronaut.context.annotation.Type;
 import io.micronaut.context.event.ApplicationEventPublisher;
 import io.micronaut.core.annotation.Nullable;
@@ -37,8 +38,9 @@ import java.util.Optional;
  * The login of a form and the logout of the session of the server.
  * <p>
  * The login keeps the user in a new session, whose cookie (HttpOnly) authenticates the next requests: the session of
- * the request before the login is replaced, its identifier no longer valid. Every change, the login and the logout
- * included, carries the CSRF token: the cookie {@code XSRF-TOKEN} echoed in the header {@code X-XSRF-TOKEN}.
+ * the request before the login is replaced, its identifier no longer valid. Asked for, the login is remembered too
+ * ({@link RememberMeService}), by a cookie of its own. Every change, the login and the logout included, carries the
+ * CSRF token: the cookie {@code XSRF-TOKEN} echoed in the header {@code X-XSRF-TOKEN}.
  */
 @Controller("/api")
 @Secured(SecurityRule.IS_ANONYMOUS)
@@ -53,6 +55,7 @@ public class AuthenticationResource<B> {
     private final ApplicationEventPublisher<LogoutEvent> logoutEventPublisher;
     private final HttpHostResolver httpHostResolver;
     private final HttpLocaleResolver httpLocaleResolver;
+    private final RememberMeService rememberMeService;
 
     public AuthenticationResource(
         Authenticator<HttpRequest<B>> authenticator,
@@ -63,7 +66,8 @@ public class AuthenticationResource<B> {
         ApplicationEventPublisher<LoginSuccessfulEvent> loginSuccessfulEventPublisher,
         ApplicationEventPublisher<LogoutEvent> logoutEventPublisher,
         HttpHostResolver httpHostResolver,
-        HttpLocaleResolver httpLocaleResolver
+        HttpLocaleResolver httpLocaleResolver,
+        RememberMeService rememberMeService
     ) {
         this.authenticator = authenticator;
         this.loginHandler = loginHandler;
@@ -74,19 +78,17 @@ public class AuthenticationResource<B> {
         this.logoutEventPublisher = logoutEventPublisher;
         this.httpHostResolver = httpHostResolver;
         this.httpLocaleResolver = httpLocaleResolver;
+        this.rememberMeService = rememberMeService;
     }
 
     /**
      * {@code POST  /authentication} : log in a user by its login or email and its password, sent as a form
-     * ({@code username}, {@code password}).
-     * <p>
-     * The parameter {@code remember-me} of the clients is accepted and not used yet: the login lasts as long as its
-     * session.
+     * ({@code username}, {@code password}, and {@code remember-me}: {@code true} remembers the login).
      *
      * @param form the parameters of the form.
      * @param request the HTTP request.
-     * @return the {@link HttpResponse} with status {@code 200 (OK)}, the cookie of a new session and a new CSRF token,
-     * or with status {@code 401 (Unauthorized)} and no body when the credentials are not those of an activated user or
+     * @return the {@link HttpResponse} with status {@code 200 (OK)}, the cookie of a new session and a new CSRF token
+     * (and the cookie of the remember-me login, asked for), or with status {@code 401 (Unauthorized)} and no body when the credentials are not those of an activated user or
      * are not sent as a form.
      */
     @Post(value = "/authentication", consumes = { MediaType.APPLICATION_FORM_URLENCODED, MediaType.APPLICATION_JSON, MediaType.TEXT_PLAIN })
@@ -109,18 +111,25 @@ public class AuthenticationResource<B> {
             new LoginSuccessfulEvent(authentication.get(), httpHostResolver.resolve(request), httpLocaleResolver.resolveOrDefault(request))
         );
         // A new session, the one of the request deleted, and a new CSRF token
-        return loginHandler.loginSuccess(authentication.get(), request).cookie(csrfCookieProvider.provideCookie(request));
+        MutableHttpResponse<?> loggedIn = loginHandler
+            .loginSuccess(authentication.get(), request)
+            .cookie(csrfCookieProvider.provideCookie(request));
+        if (isForm && RememberMeService.isRequested(text(form.get(RememberMeService.COOKIE_NAME)))) {
+            loggedIn.cookie(rememberMeService.loginSuccess(request, authentication.get().getName()));
+        }
+        return loggedIn;
     }
 
     /**
-     * {@code POST  /logout} : log out the user of the session.
+     * {@code POST  /logout} : log out the user of the session, and of the remember-me login of the request.
      *
      * @param request the HTTP request.
      * @param authentication the authenticated user, if any.
-     * @return the {@link HttpResponse} with status {@code 200 (OK)}, the session deleted, its cookie and the CSRF cookie
-     * expired.
+     * @return the {@link HttpResponse} with status {@code 200 (OK)}, the session and the remember-me login deleted, their
+     * cookies and the CSRF cookie expired.
      */
     @Post(value = "/logout", consumes = MediaType.ALL)
+    @ExecuteOn(TaskExecutors.BLOCKING)
     public MutableHttpResponse<?> logout(HttpRequest<?> request, @Nullable Authentication authentication) {
         if (authentication != null) {
             logoutEventPublisher.publishEvent(
@@ -129,7 +138,8 @@ public class AuthenticationResource<B> {
         }
         return logoutHandler
             .logout(request)
-            .cookie(Cookie.of(csrfConfiguration.getCookieName(), "").path(csrfConfiguration.getCookiePath().orElse("/")).maxAge(0));
+            .cookie(Cookie.of(csrfConfiguration.getCookieName(), "").path(csrfConfiguration.getCookiePath().orElse("/")).maxAge(0))
+            .cookie(rememberMeService.logout(request));
     }
 
     private static String text(Object value) {

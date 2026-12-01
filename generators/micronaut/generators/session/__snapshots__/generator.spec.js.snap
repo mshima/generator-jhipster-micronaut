@@ -5,6 +5,12 @@ exports[`SubGenerator micronaut:session of micronaut JHipster blueprint > run > 
   ".yo-rc.json": {
     "stateCleared": "modified",
   },
+  "src/main/java/com/mycompany/myapp/domain/PersistentToken.java": {
+    "stateCleared": "modified",
+  },
+  "src/main/java/com/mycompany/myapp/repository/PersistentTokenRepository.java": {
+    "stateCleared": "modified",
+  },
   "src/main/java/com/mycompany/myapp/security/CsrfCookieFilter.java": {
     "stateCleared": "modified",
   },
@@ -14,6 +20,18 @@ exports[`SubGenerator micronaut:session of micronaut JHipster blueprint > run > 
   "src/main/java/com/mycompany/myapp/security/CsrfRefusal.java": {
     "stateCleared": "modified",
   },
+  "src/main/java/com/mycompany/myapp/security/RememberMeAuthenticationFetcher.java": {
+    "stateCleared": "modified",
+  },
+  "src/main/java/com/mycompany/myapp/security/RememberMeCookieFilter.java": {
+    "stateCleared": "modified",
+  },
+  "src/main/java/com/mycompany/myapp/security/RememberMeService.java": {
+    "stateCleared": "modified",
+  },
+  "src/main/java/com/mycompany/myapp/web/rest/AccountSessionResource.java": {
+    "stateCleared": "modified",
+  },
   "src/main/java/com/mycompany/myapp/web/rest/AuthenticationResource.java": {
     "stateCleared": "modified",
   },
@@ -21,6 +39,15 @@ exports[`SubGenerator micronaut:session of micronaut JHipster blueprint > run > 
     "stateCleared": "modified",
   },
   "src/test/java/com/mycompany/myapp/security/CsrfIT.java": {
+    "stateCleared": "modified",
+  },
+  "src/test/java/com/mycompany/myapp/security/RememberMeCookieIT.java": {
+    "stateCleared": "modified",
+  },
+  "src/test/java/com/mycompany/myapp/security/RememberMeIT.java": {
+    "stateCleared": "modified",
+  },
+  "src/test/java/com/mycompany/myapp/web/rest/AccountSessionResourceIT.java": {
     "stateCleared": "modified",
   },
   "src/test/java/com/mycompany/myapp/web/rest/AuthenticationResourceIT.java": {

@@ -1,0 +1,30 @@
+package <%= packageName %>.security;
+
+import io.micronaut.http.HttpHeaders;
+import io.micronaut.http.HttpRequest;
+import io.micronaut.http.MutableHttpResponse;
+import io.micronaut.http.annotation.ResponseFilter;
+import io.micronaut.http.annotation.ServerFilter;
+import io.micronaut.http.cookie.Cookie;
+
+/**
+ * Gives the answer the cookie of the remember-me login its request got ({@link RememberMeService}): the new validator,
+ * or the cookie expired. An answer that sets the cookie itself (the logout) is left as it is.
+ */
+@ServerFilter(ServerFilter.MATCH_ALL_PATTERN)
+public class RememberMeCookieFilter {
+
+    @ResponseFilter
+    public void giveRememberMeCookie(HttpRequest<?> request, MutableHttpResponse<?> response) {
+        request
+            .getAttribute(RememberMeService.RESPONSE_COOKIE, Cookie.class)
+            .filter(cookie ->
+                response
+                    .getHeaders()
+                    .getAll(HttpHeaders.SET_COOKIE)
+                    .stream()
+                    .noneMatch(header -> header.startsWith(RememberMeService.COOKIE_NAME + "="))
+            )
+            .ifPresent(response::cookie);
+    }
+}

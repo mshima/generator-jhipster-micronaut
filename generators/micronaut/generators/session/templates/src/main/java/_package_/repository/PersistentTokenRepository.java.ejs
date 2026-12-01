@@ -1,0 +1,25 @@
+package <%= packageName %>.repository;
+
+import <%= packageName %>.domain.PersistentToken;
+import <%= packageName %>.domain.User;
+import io.micronaut.data.annotation.Repository;
+import io.micronaut.data.jpa.annotation.EntityGraph;
+import io.micronaut.data.jpa.repository.JpaRepository;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Optional;
+
+/**
+ * Micronaut Data JPA repository for the {@link PersistentToken} entity.
+ */
+@Repository
+public interface PersistentTokenRepository extends JpaRepository<PersistentToken, String> {
+    @EntityGraph(attributePaths = "user")
+    Optional<PersistentToken> findOneBySeries(String series);
+
+    List<PersistentToken> findByUserLogin(String login);
+
+    void deleteByUser(User user);
+
+    void deleteByTokenDateBefore(LocalDate tokenDate);
+}

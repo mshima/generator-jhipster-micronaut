@@ -1,0 +1,182 @@
+package <%= packageName %>.web.rest;
+
+import static <%= packageName %>.test.util.TestUtil.exchange;
+import static org.assertj.core.api.Assertions.assertThat;
+
+<%_ if (cacheProvider === 'redis') { _%>
+import <%= packageName %>.RedisTestContainerExtension;
+import org.junit.jupiter.api.extension.ExtendWith;
+<%_ } _%>
+import <%= packageName %>.<%= mainClass %>;
+import <%= packageName %>.domain.User;
+import <%= packageName %>.repository.PersistentTokenRepository;
+import <%= packageName %>.repository.UserRepository;
+import <%= packageName %>.security.PasswordEncoder;
+import io.micronaut.core.type.Argument;
+import io.micronaut.http.HttpHeaders;
+import io.micronaut.http.HttpRequest;
+import io.micronaut.http.HttpResponse;
+import io.micronaut.http.HttpStatus;
+import io.micronaut.http.MediaType;
+import io.micronaut.http.client.annotation.Client;
+import io.micronaut.http.cookie.Cookie;
+import io.micronaut.rxjava3.http.client.Rx3HttpClient;
+import io.micronaut.test.extensions.junit5.annotation.MicronautTest;
+import jakarta.inject.Inject;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+/**
+ * Integration tests for the {@link AccountSessionResource} REST controller: the remember-me logins of the account.
+ */
+<%_ if (cacheProvider === 'redis') { _%>
+@ExtendWith(RedisTestContainerExtension.class)
+<%_ } _%>
+@MicronautTest(application = <%= mainClass %>.class, transactional = false)
+class AccountSessionResourceIT {
+
+    private static final String SESSION_COOKIE = "JSESSIONID";
+
+    private static final String REMEMBER_ME_COOKIE = "remember-me";
+
+    private static final List<String> LOGINS = List.of("user-sessions-one", "user-sessions-two");
+
+    private static final Argument<List<Map<String, Object>>> SESSIONS = Argument.listOf(Argument.mapOf(String.class, Object.class));
+
+    @Inject
+    PasswordEncoder passwordEncoder;
+
+    @Inject
+    UserRepository userRepository;
+
+    @Inject
+    PersistentTokenRepository persistentTokenRepository;
+
+    @Inject
+    @Client("/")
+    Rx3HttpClient client;
+
+    @BeforeEach
+    void initTest() {
+        for (String login : LOGINS) {
+            User created = new User();
+            created.setLogin(login);
+            created.setEmail(login + "@example.com");
+            created.setActivated(true);
+            created.setPassword(passwordEncoder.encode("test-password"));
+            userRepository.saveAndFlush(created);
+        }
+    }
+
+    @AfterEach
+    void cleanUpTest() {
+        for (String login : LOGINS) {
+            persistentTokenRepository.findByUserLogin(login).forEach(persistentTokenRepository::delete);
+            userRepository.findOneByLogin(login).ifPresent(userRepository::delete);
+        }
+    }
+
+    /** The login of a user, remembered: its session and its remember-me cookie. */
+    private Map<String, String> login(String login) {
+        HttpResponse<?> response = exchange(
+            client,
+            HttpRequest.POST("/api/authentication", "username=" + login + "&password=test-password&remember-me=true")
+                .contentType(MediaType.APPLICATION_FORM_URLENCODED_TYPE)
+                .header(HttpHeaders.USER_AGENT, "Sessions test agent")
+        );
+        assertThat(response.code()).isEqualTo(HttpStatus.OK.getCode());
+        return Map.of(SESSION_COOKIE, cookieValue(response, SESSION_COOKIE), REMEMBER_ME_COOKIE, cookieValue(response, REMEMBER_ME_COOKIE));
+    }
+
+    private static String cookieValue(HttpResponse<?> response, String name) {
+        return response
+            .getHeaders()
+            .getAll(HttpHeaders.SET_COOKIE)
+            .stream()
+            .filter(cookie -> cookie.startsWith(name + "="))
+            .map(cookie -> cookie.substring(name.length() + 1, cookie.indexOf(';')))
+            .findFirst()
+            .orElseThrow();
+    }
+
+    private static String series(Map<String, String> loggedIn) {
+        String rememberMe = loggedIn.get(REMEMBER_ME_COOKIE);
+        return rememberMe.substring(0, rememberMe.indexOf(':'));
+    }
+
+    private HttpResponse<List<Map<String, Object>>> sessions(Map<String, String> loggedIn) {
+        return exchange(
+            client,
+            HttpRequest.GET("/api/account/sessions").cookie(Cookie.of(SESSION_COOKIE, loggedIn.get(SESSION_COOKIE))),
+            SESSIONS
+        );
+    }
+
+    private HttpResponse<?> delete(Map<String, String> loggedIn, String series) {
+        return exchange(
+            client,
+            HttpRequest.DELETE("/api/account/sessions/" + series).cookie(Cookie.of(SESSION_COOKIE, loggedIn.get(SESSION_COOKIE)))
+        );
+    }
+
+    @Test
+    void listsOnlyTheLoginsOfTheUser() {
+        Map<String, String> first = login(LOGINS.get(0));
+        Map<String, String> second = login(LOGINS.get(0));
+        Map<String, String> other = login(LOGINS.get(1));
+
+        HttpResponse<List<Map<String, Object>>> response = sessions(first);
+
+        assertThat(response.code()).isEqualTo(HttpStatus.OK.getCode());
+        List<Map<String, Object>> sessions = response.body();
+        assertThat(sessions)
+            .extracting(session -> session.get("series"))
+            .containsExactlyInAnyOrder(series(first), series(second));
+        assertThat(sessions).allSatisfy(session -> {
+            assertThat(session).containsOnlyKeys("series", "tokenDate", "ipAddress", "userAgent");
+            assertThat(session.get("tokenDate")).isEqualTo(LocalDate.now().toString());
+            assertThat(session.get("userAgent")).isEqualTo("Sessions test agent");
+            assertThat(session.get("ipAddress")).isNotNull();
+        });
+        assertThat(sessions(other).body())
+            .extracting(session -> session.get("series"))
+            .containsExactly(series(other));
+    }
+
+    @Test
+    void deletingTheLoginOfAnotherUserDeletesNothing() {
+        Map<String, String> user = login(LOGINS.get(0));
+        Map<String, String> other = login(LOGINS.get(1));
+
+        HttpResponse<?> response = delete(user, series(other));
+
+        assertThat(response.code()).isEqualTo(HttpStatus.OK.getCode());
+        assertThat(persistentTokenRepository.findById(series(other))).isPresent();
+        assertThat(delete(user, "unknown-series").code()).isEqualTo(HttpStatus.OK.getCode());
+    }
+
+    @Test
+    void deletingALoginOfTheUserInvalidatesIt() {
+        Map<String, String> user = login(LOGINS.get(0));
+        Map<String, String> another = login(LOGINS.get(0));
+
+        HttpResponse<?> response = delete(user, series(another));
+
+        assertThat(response.code()).isEqualTo(HttpStatus.OK.getCode());
+        assertThat(persistentTokenRepository.findById(series(another))).isEmpty();
+        assertThat(persistentTokenRepository.findById(series(user))).isPresent();
+        assertThat(
+            exchange(client, HttpRequest.GET("/api/account").cookie(Cookie.of(REMEMBER_ME_COOKIE, another.get(REMEMBER_ME_COOKIE)))).code()
+        ).isEqualTo(HttpStatus.UNAUTHORIZED.getCode());
+    }
+
+    @Test
+    void anonymousIsRefused() {
+        assertThat(exchange(client, HttpRequest.GET("/api/account/sessions")).code()).isEqualTo(HttpStatus.UNAUTHORIZED.getCode());
+        assertThat(exchange(client, HttpRequest.DELETE("/api/account/sessions/any")).code()).isEqualTo(HttpStatus.UNAUTHORIZED.getCode());
+    }
+}

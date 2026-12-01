@@ -3,7 +3,8 @@ import { javaMainPackageTemplatesBlock, javaTestPackageTemplatesBlock } from 'ge
 
 /**
  * The authentication by a session of the server: the login of a form keeps the user in the session, whose cookie
- * authenticates the next requests, each change checked against a CSRF token.
+ * authenticates the next requests, each change checked against a CSRF token; asked for, the login is remembered by a
+ * cookie of its own, kept in the database, which the account lists.
  */
 export default class extends BaseApplicationGenerator {
   async beforeQueue() {
@@ -23,13 +24,27 @@ export default class extends BaseApplicationGenerator {
               templates: ['security/CsrfIT.java', 'LoginCookieBehindProxyTest.java'],
             }),
             javaMainPackageTemplatesBlock({
-              // The login authenticates the users of the application: without them there is no one to log in.
+              // The login authenticates the users of the application: without them there is no one to log in, nor
+              // to remember.
               condition: data => data.generateUserManagement,
-              templates: ['web/rest/AuthenticationResource.java'],
+              templates: [
+                'web/rest/AuthenticationResource.java',
+                'domain/PersistentToken.java',
+                'repository/PersistentTokenRepository.java',
+                'security/RememberMeService.java',
+                'security/RememberMeAuthenticationFetcher.java',
+                'security/RememberMeCookieFilter.java',
+                'web/rest/AccountSessionResource.java',
+              ],
             }),
             javaTestPackageTemplatesBlock({
               condition: data => data.generateUserManagement,
-              templates: ['web/rest/AuthenticationResourceIT.java'],
+              templates: [
+                'web/rest/AuthenticationResourceIT.java',
+                'security/RememberMeIT.java',
+                'security/RememberMeCookieIT.java',
+                'web/rest/AccountSessionResourceIT.java',
+              ],
             }),
           ],
           context: application,

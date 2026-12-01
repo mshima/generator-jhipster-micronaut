@@ -1,10 +1,14 @@
 <%_ const usesCache = cacheProvider !== 'no'; _%>
+<%_ const usesRememberMe = authenticationTypeSession && generateUserManagement; _%>
 package <%= packageName %>.service;
 
 import <%= packageName %>.config.Constants;
 import <%= packageName %>.domain.Authority;
 import <%= packageName %>.domain.User;
 import <%= packageName %>.repository.AuthorityRepository;
+<%_ if (usesRememberMe) { _%>
+import <%= packageName %>.repository.PersistentTokenRepository;
+<%_ } _%>
 import <%= packageName %>.repository.UserRepository;
 import <%= packageName %>.security.AuthoritiesConstants;
 import <%= packageName %>.security.SecurityUtils;
@@ -12,6 +16,9 @@ import <%= packageName %>.service.dto.<%= user.adminUserDto %>;
 import <%= packageName %>.service.dto.<%= user.dtoClass %>;
 import <%= packageName %>.service.util.RandomUtil;
 import <%= packageName %>.security.PasswordEncoder;
+<%_ if (usesRememberMe) { _%>
+import <%= packageName %>.security.RememberMeService;
+<%_ } _%>
 <%_ if (usesCache) { _%>
 import io.micronaut.cache.CacheManager;
 <%_ } _%>
@@ -25,6 +32,9 @@ import org.slf4j.LoggerFactory;
 import jakarta.inject.Singleton;
 import jakarta.transaction.Transactional;
 import java.time.Instant;
+<%_ if (usesRememberMe) { _%>
+import java.time.LocalDate;
+<%_ } _%>
 import java.time.temporal.ChronoUnit;
 import java.util.*;
 import java.util.stream.Collectors;
@@ -46,13 +56,20 @@ public class UserService {
 <%_ if (usesCache) { _%>
     private final CacheManager cacheManager;
 <%_ } _%>
+<%_ if (usesRememberMe) { _%>
 
-    public UserService(UserRepository userRepository, PasswordEncoder passwordEncoder, AuthorityRepository authorityRepository<% if (usesCache) { %>, CacheManager cacheManager<% } %>) {
+    private final PersistentTokenRepository persistentTokenRepository;
+<%_ } _%>
+
+    public UserService(UserRepository userRepository, PasswordEncoder passwordEncoder, AuthorityRepository authorityRepository<% if (usesCache) { %>, CacheManager cacheManager<% } %><% if (usesRememberMe) { %>, PersistentTokenRepository persistentTokenRepository<% } %>) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.authorityRepository = authorityRepository;
 <%_ if (usesCache) { _%>
         this.cacheManager = cacheManager;
+<%_ } _%>
+<%_ if (usesRememberMe) { _%>
+        this.persistentTokenRepository = persistentTokenRepository;
 <%_ } _%>
     }
 
@@ -80,6 +97,9 @@ public class UserService {
                 user.setPassword(passwordEncoder.encode(newPassword));
                 user.setResetKey(null);
                 user.setResetDate(null);
+  <%_ if (usesRememberMe) { _%>
+                removePersistentTokens(user);
+  <%_ } _%>
   <%_ if (usesCache) { _%>
                 this.clearUserCaches(user);
   <%_ } _%>
@@ -205,6 +225,11 @@ public class UserService {
                 user.setEmail(userDTO.getEmail().toLowerCase());
                 user.setImageUrl(userDTO.getImageUrl());
                 user.setActivated(userDTO.isActivated());
+  <%_ if (usesRememberMe) { _%>
+                if (!userDTO.isActivated()) {
+                    removePersistentTokens(user);
+                }
+  <%_ } _%>
                 user.setLangKey(userDTO.getLangKey());
                 Set<Authority> managedAuthorities = user.getAuthorities();
                 managedAuthorities.clear();
@@ -229,6 +254,9 @@ public class UserService {
 
     public void deleteUser(String login) {
         userRepository.findOneByLogin(login).ifPresent(user -> {
+  <%_ if (usesRememberMe) { _%>
+            removePersistentTokens(user);
+  <%_ } _%>
             userRepository.delete(user);
   <%_ if (usesCache) { _%>
             this.clearUserCaches(user);
@@ -247,6 +275,9 @@ public class UserService {
                 }
                 String encryptedPassword = passwordEncoder.encode(newPassword);
                 user.setPassword(encryptedPassword);
+  <%_ if (usesRememberMe) { _%>
+                removePersistentTokens(user);
+  <%_ } _%>
                 user = userRepository.update(user);
   <%_ if (usesCache) { _%>
                 this.clearUserCaches(user);
@@ -325,6 +356,25 @@ public class UserService {
   <%_ } _%>
             });
     }
+<%_ if (usesRememberMe) { _%>
+
+    /**
+     * The remember-me logins unused for longer than they are valid are deleted.
+     * <p>
+     * This is scheduled to get fired everyday, at midnight.
+     */
+    @Scheduled(cron = "0 0 0 * * ?")
+    public void removeOldPersistentTokens() {
+        persistentTokenRepository.deleteByTokenDateBefore(LocalDate.now().minusDays(RememberMeService.TOKEN_VALIDITY_DAYS));
+    }
+
+    /**
+     * Removes the remember-me logins of a user whose credentials changed or who can no longer log in.
+     */
+    private void removePersistentTokens(User user) {
+        persistentTokenRepository.deleteByUser(user);
+    }
+<%_ } _%>
 <%_ if (usesCache) { _%>
 
     private void clearUserCaches(User user) {

@@ -1,0 +1,56 @@
+package <%= packageName %>.web.rest;
+
+import <%= packageName %>.domain.PersistentToken;
+import <%= packageName %>.repository.PersistentTokenRepository;
+import <%= packageName %>.security.SecurityUtils;
+import io.micronaut.http.annotation.Controller;
+import io.micronaut.http.annotation.Delete;
+import io.micronaut.http.annotation.Get;
+import io.micronaut.scheduling.TaskExecutors;
+import io.micronaut.scheduling.annotation.ExecuteOn;
+import java.util.List;
+
+/**
+ * REST controller for the remember-me logins of the current user, the sessions its account lists.
+ */
+@Controller("/api/account/sessions")
+public class AccountSessionResource {
+
+    private final PersistentTokenRepository persistentTokenRepository;
+
+    public AccountSessionResource(PersistentTokenRepository persistentTokenRepository) {
+        this.persistentTokenRepository = persistentTokenRepository;
+    }
+
+    /**
+     * {@code GET  /account/sessions} : get the remember-me logins of the current user.
+     *
+     * @return the series, the date of the last use, the IP address and the user agent of each one.
+     */
+    @Get
+    @ExecuteOn(TaskExecutors.BLOCKING)
+    public List<PersistentToken> getCurrentSessions() {
+        return SecurityUtils.getCurrentUserLogin().map(persistentTokenRepository::findByUserLogin).orElse(List.of());
+    }
+
+    /**
+     * {@code DELETE  /account/sessions/{series}} : invalidate a remember-me login of the current user.
+     * <p>
+     * The series of another user, or an unknown one, deletes nothing. The session of the browser that had the login
+     * goes on until it ends: only its remember-me login no longer works.
+     *
+     * @param series the series of the login.
+     */
+    @Delete("/{series}")
+    @ExecuteOn(TaskExecutors.BLOCKING)
+    public void invalidateSession(String series) {
+        SecurityUtils.getCurrentUserLogin().ifPresent(login ->
+            persistentTokenRepository
+                .findByUserLogin(login)
+                .stream()
+                .filter(token -> token.getSeries().equals(series))
+                .findAny()
+                .ifPresent(persistentTokenRepository::delete)
+        );
+    }
+}

@@ -1,0 +1,76 @@
+package <%= packageName %>.security;
+
+import io.micronaut.core.async.publisher.Publishers;
+import io.micronaut.http.HttpRequest;
+import io.micronaut.http.MutableHttpResponse;
+import io.micronaut.http.cookie.Cookie;
+import io.micronaut.scheduling.TaskExecutors;
+import io.micronaut.security.authentication.Authentication;
+import io.micronaut.security.filters.AuthenticationFetcher;
+import io.micronaut.security.handlers.LoginHandler;
+import io.micronaut.security.session.SessionAuthenticationFetcher;
+import io.micronaut.web.router.RouteAttributes;
+import io.reactivex.rxjava3.core.Maybe;
+import io.reactivex.rxjava3.schedulers.Schedulers;
+import jakarta.inject.Named;
+import jakarta.inject.Singleton;
+import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import org.reactivestreams.Publisher;
+
+/**
+ * Logs in, in a new session, a request with the cookie of a remember-me login and no session
+ * ({@link RememberMeService}): tried after the session. Only on a route of the application, never on a file of the
+ * client, whose answer the caches keep without its cookies; nor on the login and the logout, which handle the cookie
+ * themselves.
+ */
+@Singleton
+public class RememberMeAuthenticationFetcher implements AuthenticationFetcher<HttpRequest<?>> {
+
+    public static final Integer ORDER = SessionAuthenticationFetcher.ORDER + 1;
+
+    private static final Set<String> OWN_PATHS = Set.of("/api/authentication", "/api/logout");
+
+    private final RememberMeService rememberMeService;
+
+    private final LoginHandler<HttpRequest<?>, MutableHttpResponse<?>> loginHandler;
+
+    private final ExecutorService blockingExecutor;
+
+    public RememberMeAuthenticationFetcher(
+        RememberMeService rememberMeService,
+        LoginHandler<HttpRequest<?>, MutableHttpResponse<?>> loginHandler,
+        @Named(TaskExecutors.BLOCKING) ExecutorService blockingExecutor
+    ) {
+        this.rememberMeService = rememberMeService;
+        this.loginHandler = loginHandler;
+        this.blockingExecutor = blockingExecutor;
+    }
+
+    @Override
+    public Publisher<Authentication> fetchAuthentication(HttpRequest<?> request) {
+        Optional<Cookie> cookie = request.getCookies().findCookie(RememberMeService.COOKIE_NAME);
+        if (cookie.isEmpty() || RouteAttributes.getRouteMatch(request).isEmpty() || OWN_PATHS.contains(request.getPath())) {
+            return Publishers.empty();
+        }
+        String value = cookie.orElseThrow().getValue();
+        return Maybe.fromCallable(() ->
+            rememberMeService
+                .autoLogin(request, value)
+                .map(authentication -> {
+                    // A new session, as the login of a form gives
+                    loginHandler.loginSuccess(authentication, request);
+                    return authentication;
+                })
+                .orElse(null)
+        )
+            .subscribeOn(Schedulers.from(blockingExecutor))
+            .toFlowable();
+    }
+
+    @Override
+    public int getOrder() {
+        return ORDER;
+    }
+}

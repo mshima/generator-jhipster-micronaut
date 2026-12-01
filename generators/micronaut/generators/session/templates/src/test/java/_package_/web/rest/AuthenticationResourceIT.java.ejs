@@ -9,6 +9,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 <%_ } _%>
 import <%= packageName %>.<%= mainClass %>;
 import <%= packageName %>.domain.User;
+import <%= packageName %>.repository.PersistentTokenRepository;
 import <%= packageName %>.repository.UserRepository;
 import <%= packageName %>.security.PasswordEncoder;
 import io.micronaut.http.HttpHeaders;
@@ -50,6 +51,9 @@ class AuthenticationResourceIT {
     UserRepository userRepository;
 
     @Inject
+    PersistentTokenRepository persistentTokenRepository;
+
+    @Inject
     @Client("/")
     Rx3HttpClient client;
 
@@ -65,6 +69,7 @@ class AuthenticationResourceIT {
 
     @AfterEach
     void cleanUpTest() {
+        persistentTokenRepository.findByUserLogin(user.getLogin()).forEach(persistentTokenRepository::delete);
         userRepository.deleteById(user.getId());
         userRepository.deleteById(notActivated.getId());
     }

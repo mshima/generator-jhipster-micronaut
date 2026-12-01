@@ -1,0 +1,132 @@
+package <%= packageName %>.domain;
+
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import jakarta.persistence.*;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
+import java.io.Serializable;
+import java.time.LocalDate;
+import java.util.Objects;
+
+/**
+ * A remember-me login of a user: the series of its cookie, the hash of the validator the cookie holds with it, and where
+ * and when it was last used. The list of the account sessions shows them.
+ *
+ * @see <%= packageName %>.security.RememberMeService
+ */
+@Entity
+@Table(name = "<%= jhiTablePrefix %>_persistent_token")
+public class PersistentToken implements Serializable {
+
+    private static final long serialVersionUID = 1L;
+
+    private static final int MAX_USER_AGENT_LENGTH = 255;
+
+    /** An IPv6 address is 39 characters at most. */
+    private static final int MAX_IP_ADDRESS_LENGTH = 39;
+
+    @Id
+    @Size(max = 20)
+    @Column(length = 20)
+    private String series;
+
+    /** The hash of the validator of the cookie, never the validator itself. */
+    @JsonIgnore
+    @NotNull
+    @Size(max = 20)
+    @Column(name = "token_value", length = 20, nullable = false)
+    private String tokenValue;
+
+    @Column(name = "token_date")
+    private LocalDate tokenDate;
+
+    @Size(max = MAX_IP_ADDRESS_LENGTH)
+    @Column(name = "ip_address", length = MAX_IP_ADDRESS_LENGTH)
+    private String ipAddress;
+
+    @Size(max = MAX_USER_AGENT_LENGTH)
+    @Column(name = "user_agent", length = MAX_USER_AGENT_LENGTH)
+    private String userAgent;
+
+    @JsonIgnore
+    @ManyToOne(fetch = FetchType.LAZY)
+    private User user;
+
+    public String getSeries() {
+        return series;
+    }
+
+    public void setSeries(String series) {
+        this.series = series;
+    }
+
+    public String getTokenValue() {
+        return tokenValue;
+    }
+
+    public void setTokenValue(String tokenValue) {
+        this.tokenValue = tokenValue;
+    }
+
+    public LocalDate getTokenDate() {
+        return tokenDate;
+    }
+
+    public void setTokenDate(LocalDate tokenDate) {
+        this.tokenDate = tokenDate;
+    }
+
+    public String getIpAddress() {
+        return ipAddress;
+    }
+
+    public void setIpAddress(String ipAddress) {
+        this.ipAddress = truncate(ipAddress, MAX_IP_ADDRESS_LENGTH);
+    }
+
+    public String getUserAgent() {
+        return userAgent;
+    }
+
+    public void setUserAgent(String userAgent) {
+        this.userAgent = truncate(userAgent, MAX_USER_AGENT_LENGTH);
+    }
+
+    public User getUser() {
+        return user;
+    }
+
+    public void setUser(User user) {
+        this.user = user;
+    }
+
+    private static String truncate(String value, int maxLength) {
+        return value != null && value.length() > maxLength ? value.substring(0, maxLength) : value;
+    }
+
+    @Override
+    public boolean equals(Object o) {
+        if (this == o) {
+            return true;
+        }
+        if (!(o instanceof PersistentToken)) {
+            return false;
+        }
+        return series != null && Objects.equals(series, ((PersistentToken) o).series);
+    }
+
+    @Override
+    public int hashCode() {
+        return getClass().hashCode();
+    }
+
+    // prettier-ignore
+    @Override
+    public String toString() {
+        return "PersistentToken{" +
+            "tokenDate=" + tokenDate +
+            ", ipAddress='" + ipAddress + '\'' +
+            ", userAgent='" + userAgent + '\'' +
+            "}";
+    }
+}

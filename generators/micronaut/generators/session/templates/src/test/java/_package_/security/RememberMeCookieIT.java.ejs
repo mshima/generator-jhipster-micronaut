@@ -1,0 +1,90 @@
+package <%= packageName %>.security;
+
+import static <%= packageName %>.test.util.TestUtil.exchange;
+import static org.assertj.core.api.Assertions.assertThat;
+
+<%_ if (cacheProvider === 'redis') { _%>
+import <%= packageName %>.RedisTestContainerExtension;
+import org.junit.jupiter.api.extension.ExtendWith;
+<%_ } _%>
+import <%= packageName %>.<%= mainClass %>;
+import <%= packageName %>.domain.User;
+import <%= packageName %>.repository.PersistentTokenRepository;
+import <%= packageName %>.repository.UserRepository;
+import io.micronaut.context.annotation.Property;
+import io.micronaut.http.HttpHeaders;
+import io.micronaut.http.HttpRequest;
+import io.micronaut.http.HttpResponse;
+import io.micronaut.http.MediaType;
+import io.micronaut.http.client.annotation.Client;
+import io.micronaut.rxjava3.http.client.Rx3HttpClient;
+import io.micronaut.test.extensions.junit5.annotation.MicronautTest;
+import jakarta.inject.Inject;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+/**
+ * Integration tests of the attributes of the cookie of the remember-me login: those of the cookie of the session, here
+ * configured as behind a proxy that ends the TLS.
+ */
+<%_ if (cacheProvider === 'redis') { _%>
+@ExtendWith(RedisTestContainerExtension.class)
+<%_ } _%>
+@MicronautTest(application = <%= mainClass %>.class, transactional = false)
+@Property(name = "micronaut.session.http.cookie-secure", value = "true")
+@Property(name = "micronaut.session.http.cookie-same-site", value = "Lax")
+class RememberMeCookieIT {
+
+    private static final String LOGIN = "user-remember-me-cookie";
+
+    @Inject
+    PasswordEncoder passwordEncoder;
+
+    @Inject
+    UserRepository userRepository;
+
+    @Inject
+    PersistentTokenRepository persistentTokenRepository;
+
+    @Inject
+    @Client("/")
+    Rx3HttpClient client;
+
+    @BeforeEach
+    void initTest() {
+        User created = new User();
+        created.setLogin(LOGIN);
+        created.setEmail(LOGIN + "@example.com");
+        created.setActivated(true);
+        created.setPassword(passwordEncoder.encode("test-password"));
+        userRepository.saveAndFlush(created);
+    }
+
+    @AfterEach
+    void cleanUpTest() {
+        persistentTokenRepository.findByUserLogin(LOGIN).forEach(persistentTokenRepository::delete);
+        userRepository.findOneByLogin(LOGIN).ifPresent(userRepository::delete);
+    }
+
+    @Test
+    void theCookieIsSecureAndSameSiteAsTheSessionCookie() {
+        HttpResponse<?> response = exchange(
+            client,
+            HttpRequest.POST("/api/authentication", "username=" + LOGIN + "&password=test-password&remember-me=true").contentType(
+                MediaType.APPLICATION_FORM_URLENCODED_TYPE
+            )
+        );
+
+        for (String name : new String[] { "JSESSIONID", RememberMeService.COOKIE_NAME }) {
+            assertThat(response.getHeaders().getAll(HttpHeaders.SET_COOKIE))
+                .as(name)
+                .anySatisfy(cookie ->
+                    assertThat(cookie)
+                        .startsWith(name + "=")
+                        .containsIgnoringCase("Secure")
+                        .containsIgnoringCase("SameSite=Lax")
+                );
+        }
+    }
+}
