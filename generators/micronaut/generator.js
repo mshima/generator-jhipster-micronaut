@@ -35,12 +35,13 @@ export default class extends BaseApplicationGenerator {
   get [BaseApplicationGenerator.PROMPTING]() {
     return this.asPromptingTaskGroup({
       prepareForPrompt({ control }) {
-        this.jhipsterConfig.testFrameworks = this.jhipsterConfig.testFrameworks ?? [];
+        // A framework is a name: an earlier generation added an empty list at each run, removed here
+        this.jhipsterConfig.testFrameworks = (this.jhipsterConfig.testFrameworks ?? []).filter(framework => typeof framework === 'string');
 
         const supportedServerOptions = serverTestFrameworkChoices.map(({ value }) => value);
         const serverTestFrameworks = [
           ...(this.jhipsterConfig.serverTestFrameworks ?? []),
-          this.jhipsterConfig.testFrameworks.filter(framework => supportedServerOptions.includes(framework)),
+          ...this.jhipsterConfig.testFrameworks.filter(framework => supportedServerOptions.includes(framework)),
         ];
         if (serverTestFrameworks.length > 0) {
           this.jhipsterConfig.serverTestFrameworks = serverTestFrameworks;

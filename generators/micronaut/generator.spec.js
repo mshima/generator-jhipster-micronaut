@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
+import { join } from 'node:path';
 
 import { defaultHelpers as helpers, result } from 'generator-jhipster/testing';
 
@@ -20,6 +21,39 @@ describe('SubGenerator server of micronaut JHipster blueprint', () => {
 
     it('should succeed', () => {
       expect(result.getStateSnapshot()).toMatchSnapshot();
+    });
+  });
+
+  describe('generated twice over the same config', () => {
+    let firstYoRc;
+    let secondYoRc;
+
+    beforeAll(async function () {
+      const first = await helpers
+        .run(BLUEPRINT_NAMESPACE)
+        .withJHipsterConfig({ testFrameworks: ['cypress'] })
+        .withOptions({
+          ignoreNeedlesError: true,
+        })
+        .withJHipsterGenerators()
+        .withConfiguredBlueprint()
+        .withBlueprintConfig();
+      firstYoRc = first.fs.read(join(first.cwd, '.yo-rc.json'));
+      // A new generation over the .yo-rc.json the first one wrote
+      const second = await helpers
+        .run(BLUEPRINT_NAMESPACE)
+        .withFiles({ '.yo-rc.json': firstYoRc })
+        .withOptions({
+          ignoreNeedlesError: true,
+        })
+        .withJHipsterGenerators()
+        .withConfiguredBlueprint();
+      secondYoRc = second.fs.read(join(second.cwd, '.yo-rc.json'));
+    });
+
+    it('keeps the .yo-rc.json as the first generation wrote it', () => {
+      expect(JSON.parse(firstYoRc)['generator-jhipster'].testFrameworks).toEqual(['cypress']);
+      expect(secondYoRc).toEqual(firstYoRc);
     });
   });
 
