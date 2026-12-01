@@ -28,6 +28,7 @@ import io.micronaut.http.annotation.Patch;
 import io.micronaut.http.annotation.Post;
 import io.micronaut.http.annotation.Put;
 import io.micronaut.http.client.annotation.Client;
+import io.micronaut.http.client.multipart.MultipartBody;
 import io.micronaut.http.cookie.Cookie;
 import io.micronaut.runtime.server.EmbeddedServer;
 import io.micronaut.rxjava3.http.client.Rx3HttpClient;
@@ -45,6 +46,7 @@ import jakarta.inject.Singleton;
 import java.util.Arrays;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -122,6 +124,42 @@ public class LoginCookieIT {
 
             assertThat(response.status().getCode()).as(method.name()).isEqualTo(HttpStatus.FORBIDDEN.getCode());
         }
+    }
+
+    @Test
+    public void withTheLoginCookieAndWithoutTheCsrfHeaderAnyBodyIsForbidden() {
+        String login = loginCookie();
+        Map<String, MutableHttpRequest<?>> requests = new LinkedHashMap<>();
+        requests.put("POST without body and content type", HttpRequest.POST("/api/login-cookie-it", null));
+        requests.put("POST text/plain", HttpRequest.POST("/api/login-cookie-it", "text").contentType(MediaType.TEXT_PLAIN_TYPE));
+        requests.put(
+            "POST multipart/form-data",
+            HttpRequest.POST("/api/login-cookie-it", MultipartBody.builder().addPart("a", "b").build()).contentType(
+                MediaType.MULTIPART_FORM_DATA_TYPE
+            )
+        );
+        requests.put(
+            "POST application/x-www-form-urlencoded",
+            HttpRequest.POST("/api/login-cookie-it", "a=b").contentType(MediaType.APPLICATION_FORM_URLENCODED_TYPE)
+        );
+        requests.put(
+            "POST application/json;charset=UTF-8",
+            HttpRequest.POST("/api/login-cookie-it", "{}").contentType("application/json;charset=UTF-8")
+        );
+        requests.put(
+            "PATCH application/merge-patch+json",
+            HttpRequest.PATCH("/api/login-cookie-it", "{}").contentType("application/merge-patch+json")
+        );
+        requests.put("DELETE without body", HttpRequest.DELETE("/api/login-cookie-it"));
+        requests.forEach((name, request) ->
+            assertThat(
+                exchange(client, request.cookie(Cookie.of("JWT", login)))
+                    .status()
+                    .getCode()
+            )
+                .as(name)
+                .isEqualTo(HttpStatus.FORBIDDEN.getCode())
+        );
     }
 
     @Test

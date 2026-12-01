@@ -1,0 +1,142 @@
+package <%= packageName %>.web.rest;
+
+import io.micronaut.context.annotation.Type;
+import io.micronaut.context.event.ApplicationEventPublisher;
+import io.micronaut.core.annotation.Nullable;
+import io.micronaut.http.HttpRequest;
+import io.micronaut.http.HttpResponse;
+import io.micronaut.http.HttpStatus;
+import io.micronaut.http.MediaType;
+import io.micronaut.http.MutableHttpResponse;
+import io.micronaut.http.annotation.Body;
+import io.micronaut.http.annotation.Controller;
+import io.micronaut.http.annotation.Post;
+import io.micronaut.http.cookie.Cookie;
+import io.micronaut.http.server.util.HttpHostResolver;
+import io.micronaut.http.server.util.locale.HttpLocaleResolver;
+import io.micronaut.scheduling.TaskExecutors;
+import io.micronaut.scheduling.annotation.ExecuteOn;
+import io.micronaut.security.annotation.Secured;
+import io.micronaut.security.authentication.Authentication;
+import io.micronaut.security.authentication.AuthenticationResponse;
+import io.micronaut.security.authentication.Authenticator;
+import io.micronaut.security.authentication.UsernamePasswordCredentials;
+import io.micronaut.security.csrf.CsrfConfiguration;
+import io.micronaut.security.csrf.repository.CsrfLoginCookieProvider;
+import io.micronaut.security.event.LoginSuccessfulEvent;
+import io.micronaut.security.event.LogoutEvent;
+import io.micronaut.security.handlers.LoginHandler;
+import io.micronaut.security.handlers.LogoutHandler;
+import io.micronaut.security.rules.SecurityRule;
+import io.micronaut.security.token.cookie.LoginCookieProvider;
+import io.reactivex.rxjava3.core.Flowable;
+import java.util.Map;
+import java.util.Optional;
+
+/**
+ * The login of a form and the logout of the session of the server.
+ * <p>
+ * The login keeps the user in a new session, whose cookie (HttpOnly) authenticates the next requests: the session of
+ * the request before the login is replaced, its identifier no longer valid. Every change, the login and the logout
+ * included, carries the CSRF token: the cookie {@code XSRF-TOKEN} echoed in the header {@code X-XSRF-TOKEN}.
+ */
+@Controller("/api")
+@Secured(SecurityRule.IS_ANONYMOUS)
+public class AuthenticationResource<B> {
+
+    private final Authenticator<HttpRequest<B>> authenticator;
+    private final LoginHandler<HttpRequest<?>, MutableHttpResponse<?>> loginHandler;
+    private final LogoutHandler<HttpRequest<?>, MutableHttpResponse<?>> logoutHandler;
+    private final LoginCookieProvider<HttpRequest<?>> csrfCookieProvider;
+    private final CsrfConfiguration csrfConfiguration;
+    private final ApplicationEventPublisher<LoginSuccessfulEvent> loginSuccessfulEventPublisher;
+    private final ApplicationEventPublisher<LogoutEvent> logoutEventPublisher;
+    private final HttpHostResolver httpHostResolver;
+    private final HttpLocaleResolver httpLocaleResolver;
+
+    public AuthenticationResource(
+        Authenticator<HttpRequest<B>> authenticator,
+        LoginHandler<HttpRequest<?>, MutableHttpResponse<?>> loginHandler,
+        LogoutHandler<HttpRequest<?>, MutableHttpResponse<?>> logoutHandler,
+        @Type(CsrfLoginCookieProvider.class) LoginCookieProvider<HttpRequest<?>> csrfCookieProvider,
+        CsrfConfiguration csrfConfiguration,
+        ApplicationEventPublisher<LoginSuccessfulEvent> loginSuccessfulEventPublisher,
+        ApplicationEventPublisher<LogoutEvent> logoutEventPublisher,
+        HttpHostResolver httpHostResolver,
+        HttpLocaleResolver httpLocaleResolver
+    ) {
+        this.authenticator = authenticator;
+        this.loginHandler = loginHandler;
+        this.logoutHandler = logoutHandler;
+        this.csrfCookieProvider = csrfCookieProvider;
+        this.csrfConfiguration = csrfConfiguration;
+        this.loginSuccessfulEventPublisher = loginSuccessfulEventPublisher;
+        this.logoutEventPublisher = logoutEventPublisher;
+        this.httpHostResolver = httpHostResolver;
+        this.httpLocaleResolver = httpLocaleResolver;
+    }
+
+    /**
+     * {@code POST  /authentication} : log in a user by its login or email and its password, sent as a form
+     * ({@code username}, {@code password}).
+     * <p>
+     * The parameter {@code remember-me} of the clients is accepted and not used yet: the login lasts as long as its
+     * session.
+     *
+     * @param form the parameters of the form.
+     * @param request the HTTP request.
+     * @return the {@link HttpResponse} with status {@code 200 (OK)}, the cookie of a new session and a new CSRF token,
+     * or with status {@code 401 (Unauthorized)} and no body when the credentials are not those of an activated user or
+     * are not sent as a form.
+     */
+    @Post(value = "/authentication", consumes = { MediaType.APPLICATION_FORM_URLENCODED, MediaType.APPLICATION_JSON, MediaType.TEXT_PLAIN })
+    @ExecuteOn(TaskExecutors.BLOCKING)
+    public MutableHttpResponse<?> login(@Nullable @Body Map<String, Object> form, HttpRequest<B> request) {
+        boolean isForm = request.getContentType().map(MediaType.APPLICATION_FORM_URLENCODED_TYPE::matches).orElse(false);
+        String username = isForm && form != null ? text(form.get("username")) : null;
+        String password = isForm && form != null ? text(form.get("password")) : null;
+        if (username == null || username.isEmpty() || password == null || password.isEmpty()) {
+            return HttpResponse.status(HttpStatus.UNAUTHORIZED);
+        }
+        AuthenticationResponse response = Flowable.fromPublisher(
+            authenticator.authenticate(request, new UsernamePasswordCredentials(username, password))
+        ).blockingFirst();
+        Optional<Authentication> authentication = response.isAuthenticated() ? response.getAuthentication() : Optional.empty();
+        if (authentication.isEmpty()) {
+            return HttpResponse.status(HttpStatus.UNAUTHORIZED);
+        }
+        loginSuccessfulEventPublisher.publishEvent(
+            new LoginSuccessfulEvent(authentication.get(), httpHostResolver.resolve(request), httpLocaleResolver.resolveOrDefault(request))
+        );
+        // A new session, the one of the request deleted, and a new CSRF token
+        return loginHandler.loginSuccess(authentication.get(), request).cookie(csrfCookieProvider.provideCookie(request));
+    }
+
+    /**
+     * {@code POST  /logout} : log out the user of the session.
+     *
+     * @param request the HTTP request.
+     * @param authentication the authenticated user, if any.
+     * @return the {@link HttpResponse} with status {@code 200 (OK)}, the session deleted, its cookie and the CSRF cookie
+     * expired.
+     */
+    @Post(value = "/logout", consumes = MediaType.ALL)
+    public MutableHttpResponse<?> logout(HttpRequest<?> request, @Nullable Authentication authentication) {
+        if (authentication != null) {
+            logoutEventPublisher.publishEvent(
+                new LogoutEvent(authentication, httpHostResolver.resolve(request), httpLocaleResolver.resolveOrDefault(request))
+            );
+        }
+        return logoutHandler
+            .logout(request)
+            .cookie(Cookie.of(csrfConfiguration.getCookieName(), "").path(csrfConfiguration.getCookiePath().orElse("/")).maxAge(0));
+    }
+
+    private static String text(Object value) {
+        if (value instanceof Iterable<?> values) {
+            var iterator = values.iterator();
+            return iterator.hasNext() ? text(iterator.next()) : null;
+        }
+        return value == null ? null : value.toString();
+    }
+}

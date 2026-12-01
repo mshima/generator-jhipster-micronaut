@@ -88,6 +88,12 @@ public class SecurityHeaderFilter implements Ordered {
             response.header(HttpHeaders.CACHE_CONTROL, "no-cache, no-store, max-age=0, must-revalidate");
             response.header(HttpHeaders.PRAGMA, "no-cache");
             response.header(HttpHeaders.EXPIRES, "0");
+<%_ if (authenticationUsesCsrf && !applicationTypeMicroservice) { _%>
+        } else if (response.getBody().orElse(null) instanceof FileCustomizableResponseType file && isCachedFile(request, file)) {
+            // A file the caches keep, a shared one too, never carries the cookies of a user: the session or the login is
+            // renewed and the CSRF token given by the answers that are not cached
+            response.getHeaders().remove(HttpHeaders.SET_COOKIE);
+<%_ } _%>
         }
     }
 

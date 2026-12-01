@@ -1,0 +1,208 @@
+package <%= packageName %>.security;
+
+import static <%= packageName %>.test.util.TestUtil.exchange;
+import static org.assertj.core.api.Assertions.assertThat;
+
+<%_ if (cacheProvider === 'redis') { _%>
+import <%= packageName %>.RedisTestContainerExtension;
+import org.junit.jupiter.api.extension.ExtendWith;
+<%_ } _%>
+import <%= packageName %>.<%= mainClass %>;
+import <%= packageName %>.domain.User;
+import <%= packageName %>.repository.UserRepository;
+import io.micronaut.context.annotation.Property;
+import io.micronaut.http.HttpHeaders;
+import io.micronaut.http.HttpRequest;
+import io.micronaut.http.HttpResponse;
+import io.micronaut.http.HttpStatus;
+import io.micronaut.http.MediaType;
+import io.micronaut.http.MutableHttpRequest;
+import io.micronaut.http.client.annotation.Client;
+import io.micronaut.http.client.multipart.MultipartBody;
+import io.micronaut.http.cookie.Cookie;
+import io.micronaut.rxjava3.http.client.Rx3HttpClient;
+import io.micronaut.test.extensions.junit5.annotation.MicronautTest;
+import jakarta.inject.Inject;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Optional;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+/**
+ * Tests of the CSRF check of the session: the cookie {@code XSRF-TOKEN} echoed in the header {@code X-XSRF-TOKEN}, on
+ * every change, the login and the changes of an anonymous user included.
+ */
+<%_ if (cacheProvider === 'redis') { _%>
+@ExtendWith(RedisTestContainerExtension.class)
+<%_ } _%>
+@MicronautTest(application = <%= mainClass %>.class, transactional = false)
+@Property(name = "micronaut.security.csrf.filter.enabled", value = "true")
+class CsrfIT {
+
+    private static final String SESSION_COOKIE = "JSESSIONID";
+
+    private static final String CSRF_COOKIE = "XSRF-TOKEN";
+
+    private static final String CSRF_HEADER = "X-XSRF-TOKEN";
+
+    private static final String LOGIN_FORM = "username=user-csrf&password=test";
+
+    @Inject
+    PasswordEncoder passwordEncoder;
+
+    @Inject
+    UserRepository userRepository;
+
+    @Inject
+    @Client("/")
+    Rx3HttpClient client;
+
+    private User user;
+
+    @BeforeEach
+    void initTest() {
+        user = new User();
+        user.setLogin("user-csrf");
+        user.setEmail("user-csrf@example.com");
+        user.setActivated(true);
+        user.setPassword(passwordEncoder.encode("test"));
+        user = userRepository.saveAndFlush(user);
+    }
+
+    @AfterEach
+    void cleanUpTest() {
+        userRepository.deleteById(user.getId());
+    }
+
+    private static Optional<String> setCookie(HttpResponse<?> response, String name) {
+        return response
+            .getHeaders()
+            .getAll(HttpHeaders.SET_COOKIE)
+            .stream()
+            .filter(cookie -> cookie.startsWith(name + "="))
+            .findFirst();
+    }
+
+    private static String cookieValue(HttpResponse<?> response, String name) {
+        return setCookie(response, name)
+            .map(cookie -> cookie.substring(name.length() + 1, cookie.indexOf(';')))
+            .orElseThrow();
+    }
+
+    /** The CSRF token an anonymous client gets from its first request. */
+    private String csrfToken() {
+        return cookieValue(exchange(client, HttpRequest.GET("/api/account")), CSRF_COOKIE);
+    }
+
+    private static <T> MutableHttpRequest<T> withCsrf(MutableHttpRequest<T> request, String token) {
+        return request.cookie(Cookie.of(CSRF_COOKIE, token)).header(CSRF_HEADER, token);
+    }
+
+    private static MutableHttpRequest<String> loginRequest() {
+        return HttpRequest.POST("/api/authentication", LOGIN_FORM).contentType(MediaType.APPLICATION_FORM_URLENCODED_TYPE);
+    }
+
+    /** The session of a login, with the CSRF token it gives. */
+    private String[] login() {
+        HttpResponse<?> response = exchange(client, withCsrf(loginRequest(), csrfToken()));
+        assertThat(response.code()).isEqualTo(HttpStatus.OK.getCode());
+        return new String[] { cookieValue(response, SESSION_COOKIE), cookieValue(response, CSRF_COOKIE) };
+    }
+
+    @Test
+    void anAnonymousRequestGetsTheCsrfCookie() {
+        HttpResponse<?> response = exchange(client, HttpRequest.GET("/api/account"));
+
+        assertThat(response.code()).isEqualTo(HttpStatus.UNAUTHORIZED.getCode());
+        assertThat(setCookie(response, CSRF_COOKIE)).hasValueSatisfying(cookie ->
+            assertThat(cookie).doesNotContainIgnoringCase("HttpOnly").doesNotContain("Max-Age")
+        );
+    }
+
+    @Test
+    void theLoginIsChecked() {
+        String token = csrfToken();
+
+        assertThat(exchange(client, loginRequest()).code()).isEqualTo(HttpStatus.UNAUTHORIZED.getCode());
+        assertThat(exchange(client, loginRequest().cookie(Cookie.of(CSRF_COOKIE, token)).header(CSRF_HEADER, "wrong")).code()).isEqualTo(
+            HttpStatus.UNAUTHORIZED.getCode()
+        );
+        assertThat(exchange(client, loginRequest().header(CSRF_HEADER, token)).code()).isEqualTo(HttpStatus.UNAUTHORIZED.getCode());
+        assertThat(exchange(client, withCsrf(loginRequest(), token)).code()).isEqualTo(HttpStatus.OK.getCode());
+    }
+
+    @Test
+    void theChangesOfAnAnonymousUserAreChecked() {
+        MutableHttpRequest<Map<String, String>> register = HttpRequest.POST("/api/register", Map.of());
+
+        HttpResponse<?> refused = exchange(client, register);
+        assertThat(refused.code()).isEqualTo(HttpStatus.UNAUTHORIZED.getCode());
+        assertThat(refused.getBody()).isEmpty();
+        // Past the check, the empty body is invalid
+        assertThat(exchange(client, withCsrf(HttpRequest.POST("/api/register", Map.of()), csrfToken())).code()).isEqualTo(
+            HttpStatus.BAD_REQUEST.getCode()
+        );
+    }
+
+    @Test
+    void anyBodyOfAUserWithoutTheTokenIsChecked() {
+        Cookie sessionCookie = Cookie.of(SESSION_COOKIE, login()[0]);
+        Map<String, MutableHttpRequest<?>> requests = new LinkedHashMap<>();
+        requests.put("POST without body and content type", HttpRequest.POST("/api/account", null));
+        requests.put("POST text/plain", HttpRequest.POST("/api/account", "text").contentType(MediaType.TEXT_PLAIN_TYPE));
+        requests.put(
+            "POST multipart/form-data",
+            HttpRequest.POST("/api/account", MultipartBody.builder().addPart("a", "b").build()).contentType(
+                MediaType.MULTIPART_FORM_DATA_TYPE
+            )
+        );
+        requests.put(
+            "POST application/x-www-form-urlencoded",
+            HttpRequest.POST("/api/account", "a=b").contentType(MediaType.APPLICATION_FORM_URLENCODED_TYPE)
+        );
+        requests.put(
+            "POST application/json;charset=UTF-8",
+            HttpRequest.POST("/api/account", "{}").contentType("application/json;charset=UTF-8")
+        );
+        requests.put("DELETE without body", HttpRequest.DELETE("/api/admin/users/nobody"));
+        requests.forEach((name, request) ->
+            assertThat(exchange(client, request.cookie(sessionCookie)).code())
+                .as(name)
+                .isEqualTo(HttpStatus.FORBIDDEN.getCode())
+        );
+    }
+
+    @Test
+    void theChangesOfAUserAreChecked() {
+        String[] session = login();
+        Cookie sessionCookie = Cookie.of(SESSION_COOKIE, session[0]);
+
+        for (MutableHttpRequest<?> request : new MutableHttpRequest<?>[] {
+            HttpRequest.POST("/api/logout", Map.of()).cookie(sessionCookie),
+            HttpRequest.POST("/api/logout", Map.of())
+                .cookie(sessionCookie)
+                .cookie(Cookie.of(CSRF_COOKIE, session[1]))
+                .header(CSRF_HEADER, "wrong"),
+            HttpRequest.POST("/api/logout", Map.of()).cookie(sessionCookie).header(CSRF_HEADER, session[1]),
+            HttpRequest.DELETE("/api/admin/users/nobody").cookie(sessionCookie),
+            HttpRequest.PATCH("/api/account", "{}").contentType("application/merge-patch+json").cookie(sessionCookie),
+        }) {
+            HttpResponse<?> response = exchange(client, request);
+            assertThat(response.code())
+                .as(request.getMethodName() + " " + request.getPath())
+                .isEqualTo(HttpStatus.FORBIDDEN.getCode());
+            assertThat(response.getBody())
+                .as(request.getMethodName() + " " + request.getPath())
+                .isEmpty();
+        }
+        // The same token for several requests
+        assertThat(
+            exchange(client, withCsrf(HttpRequest.POST("/api/account/change-password", Map.of()), session[1]).cookie(sessionCookie)).code()
+        ).isEqualTo(HttpStatus.BAD_REQUEST.getCode());
+        assertThat(
+            exchange(client, withCsrf(HttpRequest.POST("/api/logout", Map.of()), session[1]).cookie(sessionCookie)).code()
+        ).isEqualTo(HttpStatus.OK.getCode());
+    }
+}

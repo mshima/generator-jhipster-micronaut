@@ -1,0 +1,220 @@
+package <%= packageName %>.web.rest;
+
+import static <%= packageName %>.test.util.TestUtil.exchange;
+import static org.assertj.core.api.Assertions.assertThat;
+
+<%_ if (cacheProvider === 'redis') { _%>
+import <%= packageName %>.RedisTestContainerExtension;
+import org.junit.jupiter.api.extension.ExtendWith;
+<%_ } _%>
+import <%= packageName %>.<%= mainClass %>;
+import <%= packageName %>.domain.User;
+import <%= packageName %>.repository.UserRepository;
+import <%= packageName %>.security.PasswordEncoder;
+import io.micronaut.http.HttpHeaders;
+import io.micronaut.http.HttpRequest;
+import io.micronaut.http.HttpResponse;
+import io.micronaut.http.HttpStatus;
+import io.micronaut.http.MediaType;
+import io.micronaut.http.MutableHttpRequest;
+import io.micronaut.http.client.annotation.Client;
+import io.micronaut.http.cookie.Cookie;
+import io.micronaut.rxjava3.http.client.Rx3HttpClient;
+import io.micronaut.test.extensions.junit5.annotation.MicronautTest;
+import jakarta.inject.Inject;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+/**
+ * Integration tests for the {@link AuthenticationResource} REST controller: the login of a form, its session and the
+ * logout. The CSRF check, off in the tests, has its own tests.
+ */
+<%_ if (cacheProvider === 'redis') { _%>
+@ExtendWith(RedisTestContainerExtension.class)
+<%_ } _%>
+@MicronautTest(application = <%= mainClass %>.class, transactional = false)
+class AuthenticationResourceIT {
+
+    private static final String SESSION_COOKIE = "JSESSIONID";
+
+    private static final String CSRF_COOKIE = "XSRF-TOKEN";
+
+    @Inject
+    PasswordEncoder passwordEncoder;
+
+    @Inject
+    UserRepository userRepository;
+
+    @Inject
+    @Client("/")
+    Rx3HttpClient client;
+
+    private User user;
+
+    private User notActivated;
+
+    @BeforeEach
+    void initTest() {
+        user = createUser("user-session-login", true);
+        notActivated = createUser("user-session-not-activated", false);
+    }
+
+    @AfterEach
+    void cleanUpTest() {
+        userRepository.deleteById(user.getId());
+        userRepository.deleteById(notActivated.getId());
+    }
+
+    private User createUser(String login, boolean activated) {
+        User created = new User();
+        created.setLogin(login);
+        created.setEmail(login + "@example.com");
+        created.setActivated(activated);
+        created.setPassword(passwordEncoder.encode("test"));
+        return userRepository.saveAndFlush(created);
+    }
+
+    private HttpResponse<?> login(String form) {
+        return exchange(client, HttpRequest.POST("/api/authentication", form).contentType(MediaType.APPLICATION_FORM_URLENCODED_TYPE));
+    }
+
+    private static Optional<String> setCookie(HttpResponse<?> response, String name) {
+        return response
+            .getHeaders()
+            .getAll(HttpHeaders.SET_COOKIE)
+            .stream()
+            .filter(cookie -> cookie.startsWith(name + "="))
+            .findFirst();
+    }
+
+    private static String cookieValue(HttpResponse<?> response, String name) {
+        return setCookie(response, name)
+            .map(cookie -> cookie.substring(name.length() + 1, cookie.indexOf(';')))
+            .orElseThrow();
+    }
+
+    private HttpResponse<?> account(String sessionId) {
+        MutableHttpRequest<?> request = HttpRequest.GET("/api/account").cookie(Cookie.of(SESSION_COOKIE, sessionId));
+        return exchange(client, request);
+    }
+
+    @Test
+    void loginGivesANewSessionAndANewCsrfToken() {
+        HttpResponse<?> response = login("username=user-session-login&password=test&remember-me=false");
+
+        assertThat(response.code()).isEqualTo(HttpStatus.OK.getCode());
+        assertThat(response.getBody()).isEmpty();
+        assertThat(setCookie(response, SESSION_COOKIE)).hasValueSatisfying(cookie -> assertThat(cookie).containsIgnoringCase("HttpOnly"));
+        assertThat(setCookie(response, CSRF_COOKIE)).hasValueSatisfying(cookie ->
+            assertThat(cookie).doesNotContainIgnoringCase("HttpOnly")
+        );
+        assertThat(account(cookieValue(response, SESSION_COOKIE)).code()).isEqualTo(HttpStatus.OK.getCode());
+    }
+
+    @Test
+    void aBearerHeaderIsIgnored() {
+        String session = cookieValue(login("username=user-session-login&password=test"), SESSION_COOKIE);
+
+        HttpResponse<?> response = exchange(
+            client,
+            HttpRequest.GET("/api/account").cookie(Cookie.of(SESSION_COOKIE, session)).header(HttpHeaders.AUTHORIZATION, "Bearer x")
+        );
+
+        assertThat(response.code()).isEqualTo(HttpStatus.OK.getCode());
+        // Also on a public path, by an anonymous caller: a session has no bearer token
+        assertThat(
+            exchange(
+                client,
+                HttpRequest.POST("/api/authentication", "username=user-session-login&password=test")
+                    .contentType(MediaType.APPLICATION_FORM_URLENCODED_TYPE)
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer x")
+            ).code()
+        ).isEqualTo(HttpStatus.OK.getCode());
+    }
+
+    @Test
+    void loginByEmailOrUpperCaseLogin() {
+        assertThat(login("username=User-Session-Login@example.com&password=test").code()).isEqualTo(HttpStatus.OK.getCode());
+        assertThat(login("username=USER-SESSION-LOGIN&password=test&remember-me=true").code()).isEqualTo(HttpStatus.OK.getCode());
+    }
+
+    @Test
+    void loginRefusedWithAnEmptyBody() {
+        for (String form : List.of(
+            "username=user-session-login&password=wrong",
+            "username=unknown-user&password=test",
+            "username=user-session-not-activated&password=test",
+            "username=&password=",
+            ""
+        )) {
+            HttpResponse<?> response = login(form);
+            assertThat(response.code()).as(form).isEqualTo(HttpStatus.UNAUTHORIZED.getCode());
+            assertThat(response.getBody()).as(form).isEmpty();
+            assertThat(setCookie(response, SESSION_COOKIE)).as(form).isEmpty();
+        }
+    }
+
+    @Test
+    void loginRefusesAJsonBody() {
+        HttpResponse<?> response = exchange(
+            client,
+            HttpRequest.POST("/api/authentication", Map.of("username", "user-session-login", "password", "test"))
+        );
+
+        assertThat(response.code()).isEqualTo(HttpStatus.UNAUTHORIZED.getCode());
+        assertThat(response.getBody()).isEmpty();
+        assertThat(setCookie(response, SESSION_COOKIE)).isEmpty();
+    }
+
+    @Test
+    void loginReplacesTheSessionOfTheRequest() {
+        String before = cookieValue(login("username=user-session-login&password=test"), SESSION_COOKIE);
+
+        HttpResponse<?> response = exchange(
+            client,
+            HttpRequest.POST("/api/authentication", "username=user-session-login&password=test")
+                .contentType(MediaType.APPLICATION_FORM_URLENCODED_TYPE)
+                .cookie(Cookie.of(SESSION_COOKIE, before))
+        );
+
+        String after = cookieValue(response, SESSION_COOKIE);
+        assertThat(after).isNotEqualTo(before);
+        assertThat(account(before).code()).isEqualTo(HttpStatus.UNAUTHORIZED.getCode());
+        assertThat(account(after).code()).isEqualTo(HttpStatus.OK.getCode());
+    }
+
+    @Test
+    void loginDoesNotKeepAnIdentifierGivenByTheClient() {
+        HttpResponse<?> response = exchange(
+            client,
+            HttpRequest.POST("/api/authentication", "username=user-session-login&password=test")
+                .contentType(MediaType.APPLICATION_FORM_URLENCODED_TYPE)
+                .cookie(Cookie.of(SESSION_COOKIE, "chosen-by-the-client"))
+        );
+
+        assertThat(response.code()).isEqualTo(HttpStatus.OK.getCode());
+        assertThat(cookieValue(response, SESSION_COOKIE)).isNotEqualTo("chosen-by-the-client");
+        assertThat(account("chosen-by-the-client").code()).isEqualTo(HttpStatus.UNAUTHORIZED.getCode());
+    }
+
+    @Test
+    void logoutDeletesTheSessionAndExpiresItsCookies() {
+        String session = cookieValue(login("username=user-session-login&password=test"), SESSION_COOKIE);
+
+        HttpResponse<?> response = exchange(client, HttpRequest.POST("/api/logout", Map.of()).cookie(Cookie.of(SESSION_COOKIE, session)));
+
+        assertThat(response.code()).isEqualTo(HttpStatus.OK.getCode());
+        assertThat(setCookie(response, SESSION_COOKIE)).hasValueSatisfying(cookie -> assertThat(cookie).contains("Max-Age=0"));
+        assertThat(setCookie(response, CSRF_COOKIE)).hasValueSatisfying(cookie -> assertThat(cookie).contains("Max-Age=0"));
+        assertThat(account(session).code()).isEqualTo(HttpStatus.UNAUTHORIZED.getCode());
+    }
+
+    @Test
+    void logoutWithoutSession() {
+        assertThat(exchange(client, HttpRequest.POST("/api/logout", Map.of())).code()).isEqualTo(HttpStatus.OK.getCode());
+    }
+}

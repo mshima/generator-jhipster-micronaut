@@ -72,7 +72,8 @@ public class <%= mainClass %> {
         }
     }
 
-<%_ if (authenticationTypeOauth2 && !applicationTypeMicroservice) { _%>
+<%_ if (authenticationUsesCsrf && !applicationTypeMicroservice) { _%>
+  <%_ const loginCookieSecure = authenticationTypeSession ? 'micronaut.session.http.cookie-secure' : 'micronaut.security.token.cookie.cookie-secure'; _%>
     /**
      * Warns of an application trusting a proxy (the hosts it answers for are set) whose login cookie still follows the
      * connection: behind a proxy that ends the TLS, that cookie goes out without {@code Secure}.
@@ -82,11 +83,11 @@ public class <%= mainClass %> {
     public static boolean checkLoginCookieBehindProxy(Environment env) {
         boolean notSecure =
             env.containsProperty("micronaut.server.host-resolution.allowed-hosts") &&
-            !env.containsProperty("micronaut.security.token.cookie.cookie-secure");
+            !env.containsProperty("<%- loginCookieSecure %>");
         if (notSecure) {
             log.warn(
                 "The hosts of a proxy are set (micronaut.server.host-resolution.allowed-hosts) but not " +
-                    "micronaut.security.token.cookie.cookie-secure: behind a proxy that ends the TLS, the cookies of the login go " +
+                    "<%- loginCookieSecure %>: behind a proxy that ends the TLS, the cookies of the login go " +
                     "without Secure. See application.yml."
             );
         }
@@ -103,7 +104,7 @@ public class <%= mainClass %> {
         ApplicationContext context = Micronaut.build(args).mainClass(<%= mainClass %>.class).start();
 
         checkProfiles(context.getEnvironment());
-<%_ if (authenticationTypeOauth2 && !applicationTypeMicroservice) { _%>
+<%_ if (authenticationUsesCsrf && !applicationTypeMicroservice) { _%>
         checkLoginCookieBehindProxy(context.getEnvironment());
 <%_ } _%>
 

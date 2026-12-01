@@ -1,0 +1,39 @@
+package <%= packageName %>;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import io.micronaut.context.ApplicationContext;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+
+/**
+ * Tests of the warning of an application trusting a proxy whose session cookie still follows the connection.
+ */
+class LoginCookieBehindProxyTest {
+
+    private static boolean warns(Map<String, Object> properties) {
+        try (ApplicationContext context = ApplicationContext.builder().environments("test").properties(properties).build()) {
+            return <%= mainClass %>.checkLoginCookieBehindProxy(context.getEnvironment().start());
+        }
+    }
+
+    @Test
+    void trustingAProxyWithoutTheSecureSessionCookieWarns() {
+        assertThat(warns(Map.of("micronaut.server.host-resolution.allowed-hosts", "https://www\\.example\\.com"))).isTrue();
+    }
+
+    @Test
+    void trustingAProxyWithTheSecureSessionCookieOrNoProxyDoesNotWarn() {
+        assertThat(
+            warns(
+                Map.of(
+                    "micronaut.server.host-resolution.allowed-hosts",
+                    "https://www\\.example\\.com",
+                    "micronaut.session.http.cookie-secure",
+                    "true"
+                )
+            )
+        ).isFalse();
+        assertThat(warns(Map.of())).isFalse();
+    }
+}

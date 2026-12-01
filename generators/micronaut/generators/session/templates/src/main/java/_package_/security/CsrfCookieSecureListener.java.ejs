@@ -1,0 +1,43 @@
+package <%= packageName %>.security;
+
+import io.micronaut.context.env.Environment;
+import io.micronaut.context.event.BeanCreatedEvent;
+import io.micronaut.context.event.BeanCreatedEventListener;
+import io.micronaut.http.HttpRequest;
+import io.micronaut.http.cookie.Cookie;
+import io.micronaut.security.csrf.CsrfConfiguration;
+import io.micronaut.security.csrf.repository.CsrfLoginCookieProvider;
+import io.micronaut.security.token.cookie.LoginCookieProvider;
+import jakarta.inject.Singleton;
+
+/**
+ * Decorates the CSRF cookie (micronaut-security-csrf) as the cookie of the session: kept until the browser closes, and
+ * {@code Secure} when its request is (HTTPS), where the module gives it a lifetime and marks it always. A browser keeps
+ * a cookie marked {@code Secure} from a secure origin only: on plain HTTP it would have the session and no CSRF token,
+ * and every change would be refused. A configured {@code micronaut.security.csrf.cookie-secure} is kept.
+ */
+@Singleton
+public class CsrfCookieSecureListener implements BeanCreatedEventListener<LoginCookieProvider<HttpRequest<?>>> {
+
+    private static final String COOKIE_SECURE = CsrfConfiguration.PREFIX + ".cookie-secure";
+
+    private final Environment environment;
+
+    public CsrfCookieSecureListener(Environment environment) {
+        this.environment = environment;
+    }
+
+    @Override
+    public LoginCookieProvider<HttpRequest<?>> onCreated(BeanCreatedEvent<LoginCookieProvider<HttpRequest<?>>> event) {
+        LoginCookieProvider<HttpRequest<?>> provider = event.getBean();
+        if (!(provider instanceof CsrfLoginCookieProvider)) {
+            return provider;
+        }
+        boolean secureConfigured = environment.containsProperty(COOKIE_SECURE);
+        return request -> {
+            // Kept until the browser closes, as the cookie of the session
+            Cookie cookie = provider.provideCookie(request).maxAge(Cookie.UNDEFINED_MAX_AGE);
+            return secureConfigured ? cookie : cookie.secure(request.isSecure());
+        };
+    }
+}

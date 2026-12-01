@@ -94,6 +94,9 @@ export default class extends BaseApplicationGenerator {
         if (authenticationType === 'oauth2') {
           await this.composeWithJHipster('jhipster-micronaut:micronaut:oauth2');
         }
+        if (authenticationType === 'session') {
+          await this.composeWithJHipster('jhipster-micronaut:micronaut:session');
+        }
         if (databaseType === 'sql') {
           await this.composeWithJHipster('jhipster-micronaut:micronaut:data-relational');
         }
@@ -260,6 +263,12 @@ export default class extends BaseApplicationGenerator {
             'backend:unit:test': `./gradlew test integrationTest${application.skipClient ? '' : ' -x webapp -x webapp_test'} ${testLogLevels}`,
           });
         }
+        // Tries the application, as the JHipster reference application: cleans the build, so that the only jar is the one
+        // of the production build, builds it, then runs it with the sample secrets (application-secret-samples.yml)
+        scripts.set({
+          'pretry-it': `./${application.buildToolGradle ? 'gradlew' : 'mvnw'} clean && npm run java:jar:prod`,
+          'try-it': `java ${jvmOptions}-Dmicronaut.environments=prod,secret-samples -jar ${application.javaPackagingDestDir}${application.buildToolGradle ? '*-all' : `${application.dasherizedBaseName}-*`}.jar`,
+        });
         // The application is packaged as a jar only
         for (const script of ['java:war', 'java:war:dev', 'java:war:prod']) {
           scripts.delete(script);

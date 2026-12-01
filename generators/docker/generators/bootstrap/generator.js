@@ -33,9 +33,9 @@ export default class extends BaseApplicationGenerator {
 
         mutateData(dockerApplicationEnvironment, {
           _JAVA_OPTIONS: '-Xmx512m -Xms256m',
-          // The sample secrets (application-secret-samples.yml), as the JHipster reference application: for development
-          // and tests only, give your own in production
-          MICRONAUT_ENVIRONMENTS: 'prod,secret-samples',
+          // The OpenAPI document (api-docs, for administrators only) and the sample secrets (application-secret-samples.yml),
+          // as the JHipster reference application: for development and tests only, give your own in production
+          MICRONAUT_ENVIRONMENTS: 'prod,api-docs,secret-samples',
         });
         if (application.serviceDiscoveryEureka) {
           // The JHipster Registry: the Eureka server, and the config server of bootstrap.yml, which gives the central

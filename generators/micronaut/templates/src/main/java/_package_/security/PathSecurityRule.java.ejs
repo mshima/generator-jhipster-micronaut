@@ -95,6 +95,9 @@ public class PathSecurityRule implements SecurityRule<HttpRequest<?>> {
         new PathRule("/logout", Access.PERMIT_ALL),
   <%_ } _%>
 <%_ } else if (authenticationTypeSession) { _%>
+  <%_ if (generateUserManagement) { _%>
+        new PathRule("/api/authentication", Access.PERMIT_ALL),
+  <%_ } _%>
         new PathRule("/api/logout", Access.PERMIT_ALL),
 <%_ } _%>
         new PathRule("/api/admin/**", Access.ADMIN),
@@ -129,10 +132,12 @@ public class PathSecurityRule implements SecurityRule<HttpRequest<?>> {
             return SecurityRuleResult.ALLOWED;
         }
 <%_ } _%>
+<%_ if (authenticationTypeJwt || authenticationTypeOauth2) { _%>
         if (authentication == null && hasBearerToken(request)) {
             // A token that is not valid is refused on every path, also on a public one
             return refused(request);
         }
+<%_ } _%>
 <%_ if (!skipClient) { _%>
         if (isClientRoute(request)) {
             return SecurityRuleResult.ALLOWED;
@@ -185,6 +190,7 @@ public class PathSecurityRule implements SecurityRule<HttpRequest<?>> {
     }
 
 <%_ } _%>
+<%_ if (authenticationTypeJwt || authenticationTypeOauth2) { _%>
     /**
      * Whether a request carries a bearer token, valid or not.
      */
@@ -192,4 +198,5 @@ public class PathSecurityRule implements SecurityRule<HttpRequest<?>> {
         String authorization = request.getHeaders().get(HttpHeaders.AUTHORIZATION);
         return authorization != null && authorization.regionMatches(true, 0, HttpHeaderValues.AUTHORIZATION_PREFIX_BEARER + " ", 0, 7);
     }
+<%_ } _%>
 }

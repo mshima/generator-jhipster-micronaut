@@ -64,6 +64,18 @@ public class SecurityHeaderFilterIT {
         assertThat(response.header(HttpHeaders.PRAGMA)).isNull();
     }
 
+<%_ if (authenticationTypeSession) { _%>
+    @Test
+    public void fileKeptByTheCachesCarriesNoCookie() {
+        // Without the CSRF cookie: the answers that are not cached give it
+        HttpResponse<?> file = exchange(client, asUser(HttpRequest.GET("/api/security-header-test/file")));
+        HttpResponse<?> answer = exchange(client, asUser(HttpRequest.GET("/api/security-header-test")));
+
+        assertThat(file.getHeaders().getAll(HttpHeaders.SET_COOKIE)).isEmpty();
+        assertThat(answer.getHeaders().getAll(HttpHeaders.SET_COOKIE)).anySatisfy(cookie -> assertThat(cookie).startsWith("XSRF-TOKEN="));
+    }
+
+<%_ } _%>
 <%_ if (!skipClient) { _%>
     @Test
     public void pageOfTheClientIsKeptFromTheCaches() {

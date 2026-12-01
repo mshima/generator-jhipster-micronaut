@@ -70,22 +70,19 @@ To log in to your app, you'll need to have [Keycloak](https://keycloak.org) up a
 docker compose -f src/main/docker/keycloak.yml up
 ```
 
-The security settings in `src/main/resources/application.yml` are configured for this image.
+The identity provider and the client of the application are configured for this image by the `secret-samples` environment, in `src/main/resources/application-secret-samples.yml`, which development and the end-to-end tests get:
 
 ```yaml
-micronaut:
-  ...
+jhipster:
   security:
     oauth2:
-      enabled: true
-      clients:
-        oidc:
-          client-id: web_app
-          openid:
-            issuer: http://localhost:9080/realms/jhipster
-      login-uri: /oauth2/authorization{/provider}
-      callback-uri: /oauth2/callback{/provider}
+      issuer: http://localhost:9080/realms/jhipster
+<%_ if (!applicationTypeMicroservice) { _%>
+      client-id: web_app
+<%_ } _%>
 ```
+
+Without it, as in production, give your own: the `JHIPSTER_SECURITY_OAUTH2_ISSUER`<% if (!applicationTypeMicroservice) { %>, `JHIPSTER_SECURITY_OAUTH2_CLIENT_ID` and `MICRONAUT_SECURITY_OAUTH2_CLIENTS_OIDC_CLIENT_SECRET`<% } %> environment variables; the application does not start without them.
 
   <%_ if (!applicationTypeMicroservice) { _%>
 Behind a proxy, the OAuth 2.0 login needs the forwarded headers turned on, with the hosts the proxy answers for: see `micronaut.server.host-resolution` in `src/main/resources/application.yml`. Behind a proxy that ends the TLS, mark the cookies of the login `Secure` with the `cookie-secure` properties written next to it: the application then no longer logs in over plain HTTP.
@@ -134,6 +131,14 @@ To launch your application's tests, run:
 <&_ if (fragment.productionSection) { -&>
 ### Packaging as jar
 
+To try the production build of the <%= baseName %> application locally, run:
+
+```
+npm run try-it
+```
+
+It cleans the build, builds the production jar (`npm run java:jar:prod`) and runs it in the `prod` and `secret-samples` environments.
+
 To build the final jar and optimize the <%= baseName %> application for production, run:
 
 ```
@@ -152,22 +157,24 @@ To ensure everything worked, run it in the `prod` and `secret-samples` environme
 
 ```
 <%_ if (buildToolMaven) { _%>
-MICRONAUT_ENVIRONMENTS=prod,secret-samples java -jar target/*.jar
+MICRONAUT_ENVIRONMENTS=prod,secret-samples java -jar target/<%= dasherizedBaseName %>-*.jar
 <%_ } _%>
 <%_ if (buildToolGradle) { _%>
-MICRONAUT_ENVIRONMENTS=prod,secret-samples java -jar build/libs/*.jar
+MICRONAUT_ENVIRONMENTS=prod,secret-samples java -jar build/libs/*-all.jar
 <%_ } _%>
 ```
 
 The `secret-samples` environment, in `src/main/resources/application-secret-samples.yml`, holds sample passwords and secrets, for development and tests only: the `dev` environment gets it, and so do the end-to-end tests and `src/main/docker/app.yml`.
 <%_
 const secretVariables = [];
-if (!(authenticationTypeOauth2 && applicationTypeMicroservice)) secretVariables.push('JHIPSTER_SECURITY_AUTHENTICATION_JWT_BASE64_SECRET');
+if (authenticationTypeJwt || (authenticationTypeOauth2 && !applicationTypeMicroservice)) secretVariables.push('JHIPSTER_SECURITY_AUTHENTICATION_JWT_BASE64_SECRET');
+if (authenticationTypeOauth2) secretVariables.push('JHIPSTER_SECURITY_OAUTH2_ISSUER');
+if (authenticationTypeOauth2 && !applicationTypeMicroservice) secretVariables.push('JHIPSTER_SECURITY_OAUTH2_CLIENT_ID');
 if (databaseTypeSql) secretVariables.push('JDBC_USERNAME', 'JDBC_PASSWORD');
 if (authenticationTypeOauth2 && !applicationTypeMicroservice) secretVariables.push('MICRONAUT_SECURITY_OAUTH2_CLIENTS_OIDC_CLIENT_SECRET');
 if (serviceDiscoveryEureka) secretVariables.push('JHIPSTER_REGISTRY_PASSWORD');
 _%>
-To run the application in production, do not activate it: provide your own passwords and secrets to the `prod` environment instead, for example with environment variables<%- secretVariables.length > 0 ? ` (${secretVariables.map(name => `\`${name}\``).join(', ')})` : '' %>.
+To run the application in production, do not activate it: give your own passwords and secrets to the `prod` environment instead, by environment variables<%- secretVariables.length > 0 ? ` (${secretVariables.map(name => `\`${name}\``).join(', ')})` : '' %> or by a configuration file of your own with the keys of `application-secret-samples.yml` (`MICRONAUT_CONFIG_FILES=/path/to/secrets.yml`).
 
 <% if (!skipClient) { %>Then navigate to [http://localhost:<%= serverPort %>](http://localhost:<%= serverPort %>) in your browser.
 <% } %>

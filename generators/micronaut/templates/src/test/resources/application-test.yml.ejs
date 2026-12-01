@@ -51,14 +51,30 @@ micronaut:
     oauth2:
       enabled: false
 <%_ } _%>
+<%_ if (authenticationTypeSession) { _%>
+    csrf:
+      filter:
+        # The tests of the resources send no CSRF token: the CSRF check has tests of its own (CsrfIT)
+        enabled: false
+<%_ } _%>
 
 jhipster:
-<%_ if (!(authenticationTypeOauth2 && applicationTypeMicroservice)) { _%>
+<%_ if (authenticationTypeJwt || authenticationTypeOauth2) { _%>
   security:
+  <%_ if (authenticationTypeOauth2) { _%>
+    oauth2:
+      # The identity provider<%= applicationTypeMicroservice ? '' : ' and the client' %> of the tests
+      issuer: http://localhost:9080/realms/jhipster
+    <%_ if (!applicationTypeMicroservice) { _%>
+      client-id: web_app
+    <%_ } _%>
+  <%_ } _%>
+  <%_ if (authenticationTypeJwt || !applicationTypeMicroservice) { _%>
     authentication:
       jwt:
         # The secret the tests sign their tokens with
         base64-secret: <%= jwtSecretKey %>
+  <%_ } _%>
 <%_ } _%>
 <%_ if (!skipClient) { _%>
   clientApp:

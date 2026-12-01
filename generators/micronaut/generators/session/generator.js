@@ -1,0 +1,40 @@
+import BaseApplicationGenerator from 'generator-jhipster/generators/base-application';
+import { javaMainPackageTemplatesBlock, javaTestPackageTemplatesBlock } from 'generator-jhipster/generators/java/support';
+
+/**
+ * The authentication by a session of the server: the login of a form keeps the user in the session, whose cookie
+ * authenticates the next requests, each change checked against a CSRF token.
+ */
+export default class extends BaseApplicationGenerator {
+  async beforeQueue() {
+    await this.dependsOnJHipster('jhipster-micronaut:micronaut:bootstrap');
+    await this.dependsOnBootstrap('java');
+  }
+
+  get [BaseApplicationGenerator.WRITING]() {
+    return this.asWritingTaskGroup({
+      async writeSessionFiles({ application }) {
+        await this.writeFiles({
+          blocks: [
+            javaMainPackageTemplatesBlock({
+              templates: ['security/CsrfCookieFilter.java', 'security/CsrfCookieSecureListener.java', 'security/CsrfRefusal.java'],
+            }),
+            javaTestPackageTemplatesBlock({
+              templates: ['security/CsrfIT.java', 'LoginCookieBehindProxyTest.java'],
+            }),
+            javaMainPackageTemplatesBlock({
+              // The login authenticates the users of the application: without them there is no one to log in.
+              condition: data => data.generateUserManagement,
+              templates: ['web/rest/AuthenticationResource.java'],
+            }),
+            javaTestPackageTemplatesBlock({
+              condition: data => data.generateUserManagement,
+              templates: ['web/rest/AuthenticationResourceIT.java'],
+            }),
+          ],
+          context: application,
+        });
+      },
+    });
+  }
+}

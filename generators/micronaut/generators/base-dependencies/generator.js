@@ -157,8 +157,17 @@ export default class extends BaseApplicationGenerator {
             ],
           },
           {
+            // The login of a form that keeps the user in a session of the server, with its cookie
+            condition: application.authenticationTypeSession,
+            dependencies: [
+              { groupId: 'io.micronaut.security', artifactId: 'micronaut-security' },
+              { groupId: 'io.micronaut.security', artifactId: 'micronaut-security-session' },
+            ],
+          },
+          {
             // The CSRF check of the requests with the cookie of the login, which a microservice has not
-            condition: application.authenticationTypeOauth2 && !application.applicationTypeMicroservice,
+            condition:
+              (application.authenticationTypeOauth2 && !application.applicationTypeMicroservice) || application.authenticationTypeSession,
             dependencies: [{ groupId: 'io.micronaut.security', artifactId: 'micronaut-security-csrf' }],
           },
           {

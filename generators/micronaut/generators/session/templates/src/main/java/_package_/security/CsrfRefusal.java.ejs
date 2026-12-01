@@ -1,0 +1,57 @@
+package <%= packageName %>.security;
+
+import io.micronaut.context.event.BeanCreatedEvent;
+import io.micronaut.context.event.BeanCreatedEventListener;
+import io.micronaut.core.order.Ordered;
+import io.micronaut.http.HttpRequest;
+import io.micronaut.security.csrf.resolver.CsrfTokenResolver;
+import io.micronaut.security.csrf.validator.CsrfTokenValidator;
+import jakarta.inject.Singleton;
+import java.util.Optional;
+
+/**
+ * Marks a request the CSRF check (micronaut-security-csrf) refuses, without the token in its header or with one that
+ * is not the one of its CSRF cookie: the refusal of an authenticated user is then a 403 with no body, as the refusal of
+ * a path rule, and not the problem of an annotation of its route.
+ */
+@Singleton
+public class CsrfRefusal implements CsrfTokenResolver<HttpRequest<?>>, BeanCreatedEventListener<CsrfTokenValidator<HttpRequest<?>>> {
+
+    /** The attribute of a request the CSRF check refuses. */
+    public static final String REFUSED = CsrfRefusal.class.getName() + ".refused";
+
+    /**
+     * Asked only when the resolvers of the module found no token: the check refuses the request.
+     */
+    @Override
+    public Optional<String> resolveToken(HttpRequest<?> request) {
+        request.setAttribute(REFUSED, Boolean.TRUE);
+        return Optional.empty();
+    }
+
+    @Override
+    public int getOrder() {
+        // After the resolvers of the module
+        return Ordered.LOWEST_PRECEDENCE;
+    }
+
+    @Override
+    public CsrfTokenValidator<HttpRequest<?>> onCreated(BeanCreatedEvent<CsrfTokenValidator<HttpRequest<?>>> event) {
+        CsrfTokenValidator<HttpRequest<?>> validator = event.getBean();
+        return new CsrfTokenValidator<>() {
+            @Override
+            public boolean validateCsrfToken(HttpRequest<?> request, String token) {
+                boolean valid = validator.validateCsrfToken(request, token);
+                if (!valid) {
+                    request.setAttribute(REFUSED, Boolean.TRUE);
+                }
+                return valid;
+            }
+
+            @Override
+            public int getOrder() {
+                return validator.getOrder();
+            }
+        };
+    }
+}

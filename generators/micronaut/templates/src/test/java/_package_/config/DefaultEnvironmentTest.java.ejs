@@ -1,7 +1,7 @@
 package <%= packageName %>.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
-<%_ if (!(authenticationTypeOauth2 && applicationTypeMicroservice)) { _%>
+<%_ if (authenticationTypeJwt || authenticationTypeOauth2) { _%>
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 <%_ } _%>
 
@@ -16,11 +16,23 @@ import org.junit.jupiter.api.Test;
  */
 class DefaultEnvironmentTest {
 
-<%_ if (!(authenticationTypeOauth2 && applicationTypeMicroservice)) { _%>
+<%_ if (authenticationTypeJwt || (authenticationTypeOauth2 && !applicationTypeMicroservice)) { _%>
     private static final String JWT_SECRET = "jhipster.security.authentication.jwt.base64-secret";
 
     private static final String SIGNING_SECRET = "micronaut.security.token.jwt.signatures.secret.generator.secret";
 
+<%_ } _%>
+<%_ if (authenticationTypeOauth2) { _%>
+    private static final String ISSUER = "jhipster.security.oauth2.issuer";
+
+    private static final String PROVIDER_ISSUER = "micronaut.security.oauth2.clients.oidc.openid.issuer";
+
+  <%_ if (!applicationTypeMicroservice) { _%>
+    private static final String CLIENT_ID = "jhipster.security.oauth2.client-id";
+
+    private static final String PROVIDER_CLIENT_ID = "micronaut.security.oauth2.clients.oidc.client-id";
+
+  <%_ } _%>
 <%_ } _%>
     @Test
     void withoutEnvironmentsTheApplicationRunsInDevWithTheSecretSamples() {
@@ -28,8 +40,14 @@ class DefaultEnvironmentTest {
         // configuration, which the environment reads when it starts
         try (ApplicationContext context = ApplicationContext.builder().deduceEnvironment(false).bootstrapEnvironment(false).build()) {
             assertThat(context.getEnvironment().getActiveNames()).contains("dev", "secret-samples");
-<%_ if (!(authenticationTypeOauth2 && applicationTypeMicroservice)) { _%>
+<%_ if (authenticationTypeJwt || (authenticationTypeOauth2 && !applicationTypeMicroservice)) { _%>
             assertThat(context.getEnvironment().start().getProperty(JWT_SECRET, String.class)).isNotEmpty();
+<%_ } _%>
+<%_ if (authenticationTypeOauth2) { _%>
+            assertThat(context.getEnvironment().start().getProperty(PROVIDER_ISSUER, String.class)).isNotEmpty();
+  <%_ if (!applicationTypeMicroservice) { _%>
+            assertThat(context.getEnvironment().getProperty(PROVIDER_CLIENT_ID, String.class)).isNotEmpty();
+  <%_ } _%>
 <%_ } _%>
         }
     }
@@ -46,12 +64,26 @@ class DefaultEnvironmentTest {
                 .build()
         ) {
             assertThat(context.getEnvironment().getActiveNames()).contains("prod").doesNotContain("dev", "secret-samples");
-<%_ if (!(authenticationTypeOauth2 && applicationTypeMicroservice)) { _%>
+<%_ if (authenticationTypeJwt || (authenticationTypeOauth2 && !applicationTypeMicroservice)) { _%>
             // In production the secret is given, never a sample one: without it the application does not start
             Environment environment = context.getEnvironment().start();
             assertThatThrownBy(() -> environment.getProperty(SIGNING_SECRET, String.class)).hasMessageContaining(
                 "Could not resolve placeholder ${" + JWT_SECRET + "}"
             );
+<%_ } _%>
+<%_ if (authenticationTypeOauth2) { _%>
+            // Nor a sample identity provider<%= applicationTypeMicroservice ? '' : ' or client' %>
+  <%_ if (!(authenticationTypeJwt || !applicationTypeMicroservice)) { _%>
+            Environment environment = context.getEnvironment().start();
+  <%_ } _%>
+            assertThatThrownBy(() -> environment.getProperty(PROVIDER_ISSUER, String.class)).hasMessageContaining(
+                "Could not resolve placeholder ${" + ISSUER + "}"
+            );
+  <%_ if (!applicationTypeMicroservice) { _%>
+            assertThatThrownBy(() -> environment.getProperty(PROVIDER_CLIENT_ID, String.class)).hasMessageContaining(
+                "Could not resolve placeholder ${" + CLIENT_ID + "}"
+            );
+  <%_ } _%>
 <%_ } _%>
         }
     }

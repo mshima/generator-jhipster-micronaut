@@ -13,9 +13,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import io.micronaut.context.annotation.Property;
 import io.micronaut.context.annotation.Requires;
 import io.micronaut.http.HttpHeaders;
-<%_ if (authenticationTypeJwt || authenticationTypeOauth2) { _%>
 import io.micronaut.http.HttpMethod;
-<%_ } _%>
 import io.micronaut.http.HttpRequest;
 import io.micronaut.http.HttpResponse;
 import io.micronaut.http.HttpStatus;
@@ -78,6 +76,7 @@ public class PathSecurityRuleIT {
         }
     }
 
+<%_ if (authenticationTypeJwt || authenticationTypeOauth2) { _%>
     @Test
     public void forwardedHeadersAreIgnored() {
         HttpResponse<?> response = exchange(
@@ -94,7 +93,6 @@ public class PathSecurityRuleIT {
         );
     }
 
-<%_ if (authenticationTypeJwt || authenticationTypeOauth2) { _%>
     @Test
     public void invalidTokenIsUnauthorized() {
         HttpResponse<?> response = exchange(client, HttpRequest.GET("/management/info").bearerAuth("invalid"));
@@ -203,6 +201,25 @@ public class PathSecurityRuleIT {
         HttpResponse<?> response = exchange(client, asAdmin(HttpRequest.create(HttpMethod.TRACE, "/api/path-security-test")));
 
         assertThat(response.status().getCode()).isEqualTo(HttpStatus.UNAUTHORIZED.getCode());
+    }
+
+<%_ } else { _%>
+    @Test
+    public void pathOutOfItsNormalFormIsForbidden() {
+        for (String path : List.of("/api/path-security-test;a=b", "/api/%2e/path-security-test", "/api/path-security-test%25")) {
+            HttpResponse<?> response = exchange(client, HttpRequest.GET(path));
+
+            assertThat(response.status().getCode()).as(path).isEqualTo(HttpStatus.FORBIDDEN.getCode());
+            assertThat(response.getBody()).as(path).isEmpty();
+        }
+    }
+
+    @Test
+    public void traceIsForbidden() {
+        HttpResponse<?> response = exchange(client, HttpRequest.create(HttpMethod.TRACE, "/api/path-security-test"));
+
+        assertThat(response.status().getCode()).isEqualTo(HttpStatus.FORBIDDEN.getCode());
+        assertThat(response.getBody()).isEmpty();
     }
 
 <%_ } _%>

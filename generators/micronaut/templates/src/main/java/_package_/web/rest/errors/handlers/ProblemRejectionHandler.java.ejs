@@ -3,10 +3,11 @@ package <%= packageName %>.web.rest.errors.handlers;
 <%_ if (authenticationTypeJwt || authenticationTypeOauth2) { _%>
 import <%= packageName %>.security.ExpiredTokenClaimsValidator;
 <%_ } _%>
-import <%= packageName %>.security.PathSecurityRule;
-<%_ if (authenticationTypeJwt || authenticationTypeOauth2) { _%>
-import <%= packageName %>.security.RequestFirewallFilter;
+<%_ if (authenticationTypeSession) { _%>
+import <%= packageName %>.security.CsrfRefusal;
 <%_ } _%>
+import <%= packageName %>.security.PathSecurityRule;
+import <%= packageName %>.security.RequestFirewallFilter;
 import io.micronaut.context.annotation.Replaces;
 import io.micronaut.http.HttpHeaders;
 import io.micronaut.http.HttpRequest;
@@ -33,8 +34,9 @@ import org.zalando.problem.Status;
 <%_ } else { _%>
  * The response to a request the security refuses.
  * <p>
- * Without an authenticated user: 401, no body. Refused by the path rules to an authenticated user: 403, no body.
- * Refused by the annotation of a route: 403 as a problem.
+ * Without an authenticated user: 401, no body. Refused by the request firewall: 403, no body. Refused by the path
+ * rules or by the CSRF check to an authenticated user: 403, no body. Refused by the annotation of a route: 403 as a
+ * problem.
 <%_ } _%>
  */
 @Singleton
@@ -55,9 +57,14 @@ public class ProblemRejectionHandler extends ProblemHandler implements Exception
     public MutableHttpResponse<?> handle(HttpRequest request, AuthorizationException exception) {
         if (!exception.isForbidden()) {
 <%_ if (!(authenticationTypeJwt || authenticationTypeOauth2)) { _%>
-            return HttpResponse.status(HttpStatus.UNAUTHORIZED);
+            return HttpResponse.status(
+                request.getAttribute(RequestFirewallFilter.REFUSED).isPresent() ? HttpStatus.FORBIDDEN : HttpStatus.UNAUTHORIZED
+            );
         }
-        if (request.getAttribute(PathSecurityRule.REFUSED_BY_PATH).isPresent()) {
+        if (
+            request.getAttribute(PathSecurityRule.REFUSED_BY_PATH).isPresent()<% if (authenticationTypeSession) { %> ||
+            request.getAttribute(CsrfRefusal.REFUSED).isPresent()<% } %>
+        ) {
             return HttpResponse.status(HttpStatus.FORBIDDEN);
         }
 <%_ } else { _%>

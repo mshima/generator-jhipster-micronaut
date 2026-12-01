@@ -1,0 +1,49 @@
+package <%= packageName %>.security;
+
+import io.micronaut.context.annotation.Requires;
+import io.micronaut.context.annotation.Type;
+import io.micronaut.http.HttpHeaders;
+import io.micronaut.http.HttpRequest;
+import io.micronaut.http.MutableHttpResponse;
+import io.micronaut.http.annotation.ResponseFilter;
+import io.micronaut.http.annotation.ServerFilter;
+import io.micronaut.security.csrf.CsrfConfiguration;
+import io.micronaut.security.csrf.repository.CsrfLoginCookieProvider;
+import io.micronaut.security.token.cookie.LoginCookieProvider;
+
+/**
+ * Gives the CSRF cookie (micronaut-security-csrf) to a request without it, whatever its answer, a refusal included:
+ * the clients read it before their first change, the login too, from the answer of any request (they ask for the
+ * account at startup). An answer that sets or expires the CSRF cookie itself (the login, the logout) is left as it is.
+ */
+@ServerFilter(ServerFilter.MATCH_ALL_PATTERN)
+@Requires(beans = CsrfConfiguration.class)
+public class CsrfCookieFilter {
+
+    private final LoginCookieProvider<HttpRequest<?>> csrfCookieProvider;
+
+    private final CsrfConfiguration csrfConfiguration;
+
+    public CsrfCookieFilter(
+        @Type(CsrfLoginCookieProvider.class) LoginCookieProvider<HttpRequest<?>> csrfCookieProvider,
+        CsrfConfiguration csrfConfiguration
+    ) {
+        this.csrfCookieProvider = csrfCookieProvider;
+        this.csrfConfiguration = csrfConfiguration;
+    }
+
+    @ResponseFilter
+    public void giveCsrfCookie(HttpRequest<?> request, MutableHttpResponse<?> response) {
+        String cookieName = csrfConfiguration.getCookieName();
+        if (
+            !request.getCookies().contains(cookieName) &&
+            response
+                .getHeaders()
+                .getAll(HttpHeaders.SET_COOKIE)
+                .stream()
+                .noneMatch(cookie -> cookie.startsWith(cookieName + "="))
+        ) {
+            response.cookie(csrfCookieProvider.provideCookie(request));
+        }
+    }
+}
