@@ -265,6 +265,24 @@ class RememberMeIT {
     }
 
     @Test
+    void withoutADeclaredProxyTheAddressIsTheConnectionsOne() {
+        HttpResponse<?> response = exchange(
+            client,
+            HttpRequest.POST("/api/authentication", "username=" + LOGIN + "&password=test-password&remember-me=true")
+                .contentType(MediaType.APPLICATION_FORM_URLENCODED_TYPE)
+                .header("X-Forwarded-For", "203.0.113.7")
+                .header("Forwarded", "for=198.51.100.4")
+                .header("X-Real-IP", "192.0.2.9")
+        );
+
+        String address = persistentTokenRepository
+            .findById(series(cookieValue(response, REMEMBER_ME_COOKIE)))
+            .orElseThrow()
+            .getIpAddress();
+        assertThat(address).isIn("127.0.0.1", "0:0:0:0:0:0:0:1");
+    }
+
+    @Test
     void withoutUserAgent() throws IOException {
         String rememberMe = cookieValue(login("&remember-me=true"), REMEMBER_ME_COOKIE);
 

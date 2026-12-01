@@ -39,6 +39,12 @@ micronaut:
       #   - 'https://www\.example\.com'
       host-header: Host
       port-in-host: true
+<%_ if (authenticationTypeSession && generateUserManagement) { _%>
+    # The address of a remember-me login, which the sessions of the account show, is the one of the connection. With the
+    # hosts of the proxy listed, it is the one the proxy forwards: the first of Forwarded or X-Forwarded-For, which the
+    # proxy is then to set rather than append to, or the header it alone writes the address of the client in:
+    # client-address-header: X-Real-IP
+<%_ } _%>
 <%_ if (authenticationTypeOauth2 && !applicationTypeMicroservice) { _%>
   # Behind that proxy, the cookies of the login, of its CSRF token and of the return from the identity provider:
   # security.token.cookie.cookie-secure: true
@@ -47,7 +53,12 @@ micronaut:
   # security.oauth2.pkce.cookie.cookie-secure: true
   # security.oauth2.openid.nonce.cookie.cookie-secure: true
 <%_ } else if (authenticationTypeSession) { _%>
-  # Behind that proxy, the cookies of the session<% if (generateUserManagement) { %> (the remember-me login's follows it)<% } %> and of its CSRF token:
+  <%_ if (generateUserManagement) { _%>
+  # Behind that proxy, the cookies of the session and of its CSRF token. session.http.cookie-secure marks both the
+  # session cookie and the remember-me cookie:
+  <%_ } else { _%>
+  # Behind that proxy, the cookies of the session and of its CSRF token:
+  <%_ } _%>
   # session.http.cookie-secure: true
   # security.csrf.cookie-secure: true
 <%_ } _%>

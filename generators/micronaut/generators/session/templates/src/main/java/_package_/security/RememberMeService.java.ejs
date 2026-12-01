@@ -9,6 +9,8 @@ import io.micronaut.core.annotation.Nullable;
 import io.micronaut.http.HttpHeaders;
 import io.micronaut.http.HttpRequest;
 import io.micronaut.http.cookie.Cookie;
+import io.micronaut.http.server.HttpServerConfiguration;
+import io.micronaut.http.server.util.HttpClientAddressResolver;
 import io.micronaut.security.authentication.Authentication;
 import io.micronaut.session.http.HttpSessionConfiguration;
 import jakarta.inject.Singleton;
@@ -80,14 +82,24 @@ public class RememberMeService {
 
     private final HttpSessionConfiguration sessionConfiguration;
 
+    private final HttpClientAddressResolver clientAddressResolver;
+
+    private final boolean behindDeclaredProxy;
+
     public RememberMeService(
         PersistentTokenRepository persistentTokenRepository,
         UserRepository userRepository,
-        HttpSessionConfiguration sessionConfiguration
+        HttpSessionConfiguration sessionConfiguration,
+        HttpClientAddressResolver clientAddressResolver,
+        HttpServerConfiguration serverConfiguration
     ) {
         this.persistentTokenRepository = persistentTokenRepository;
         this.userRepository = userRepository;
         this.sessionConfiguration = sessionConfiguration;
+        this.clientAddressResolver = clientAddressResolver;
+        HttpServerConfiguration.HostResolutionConfiguration hostResolution = serverConfiguration.getHostResolution();
+        // The proxy is declared by the hosts it answers for (micronaut.server.host-resolution.allowed-hosts)
+        this.behindDeclaredProxy = hostResolution != null && !hostResolution.getAllowedHosts().isEmpty();
     }
 
     /**
@@ -225,11 +237,42 @@ public class RememberMeService {
         return cookie;
     }
 
-    /** The address of the connection: a forwarded header a client sends is not taken. */
-    private static String ipAddress(HttpRequest<?> request) {
+    /**
+     * The address of the client: behind a declared proxy, the one the proxy forwards
+     * ({@code micronaut.server.client-address-header}, else {@code Forwarded} or {@code X-Forwarded-For}), when it is an
+     * address; else the address of the connection, a forwarded header a client sends not taken.
+     */
+    private String ipAddress(HttpRequest<?> request) {
+        if (behindDeclaredProxy) {
+            Optional<String> forwarded = literalAddress(clientAddressResolver.resolve(request));
+            if (forwarded.isPresent()) {
+                return forwarded.orElseThrow();
+            }
+        }
         InetSocketAddress remoteAddress = request.getRemoteAddress();
         InetAddress address = remoteAddress.getAddress();
         return address != null ? address.getHostAddress() : remoteAddress.getHostString();
+    }
+
+    /** The address a forwarded value holds (quoted, an IPv6 one in brackets, either with a port), never looked up. */
+    private static Optional<String> literalAddress(@Nullable String value) {
+        if (value == null) {
+            return Optional.empty();
+        }
+        String address = value.trim();
+        if (address.startsWith("\"") && address.endsWith("\"") && address.length() > 1) {
+            address = address.substring(1, address.length() - 1);
+        }
+        if (address.startsWith("[") && address.indexOf(']') > 0) {
+            address = address.substring(1, address.indexOf(']'));
+        } else if (address.indexOf(':') > 0 && address.indexOf(':') == address.lastIndexOf(':')) {
+            address = address.substring(0, address.indexOf(':'));
+        }
+        try {
+            return Optional.of(InetAddress.ofLiteral(address).getHostAddress());
+        } catch (IllegalArgumentException e) {
+            return Optional.empty();
+        }
     }
 
     private String randomText(int bytes) {

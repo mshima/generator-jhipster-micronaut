@@ -1,0 +1,114 @@
+package <%= packageName %>.security;
+
+import io.micronaut.core.annotation.Nullable;
+import io.micronaut.http.context.ServerRequestContext;
+import io.micronaut.runtime.event.annotation.EventListener;
+import io.micronaut.security.authentication.Authentication;
+import io.micronaut.security.filters.SecurityFilter;
+import io.micronaut.session.Session;
+import io.micronaut.session.SessionStore;
+import io.micronaut.session.event.AbstractSessionEvent;
+import io.micronaut.session.event.SessionCreatedEvent;
+import io.micronaut.session.event.SessionDeletedEvent;
+import io.micronaut.session.event.SessionExpiredEvent;
+import io.micronaut.session.http.SessionForRequest;
+import jakarta.inject.Singleton;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+
+/**
+ * The open sessions of each user, by login, to end them at once: when the user's password changes or is reset, and when
+ * the user is deactivated, deleted, or given another login or other authorities, which a session keeps from its login.
+ * <p>
+ * A session enters the index when the store saves it with a user (the login of a form, or the remember-me login), and
+ * leaves it when the store deletes it or it expires. The index is kept in memory, like the sessions: one
+ * instance only; a store shared by several instances needs an index shared the same way.
+ */
+@Singleton
+public class UserSessions {
+
+    private final Map<String, Set<String>> sessionIdsByLogin = new ConcurrentHashMap<>();
+
+    /** The login of each session: the logout removes the user from the session before deleting it. */
+    private final Map<String, String> loginBySessionId = new ConcurrentHashMap<>();
+
+    private final SessionStore<Session> sessionStore;
+
+    public UserSessions(SessionStore<Session> sessionStore) {
+        this.sessionStore = sessionStore;
+    }
+
+    @EventListener
+    void onCreated(SessionCreatedEvent event) {
+        Session session = event.getSource();
+        session
+            .get(SecurityFilter.AUTHENTICATION, Authentication.class)
+            .map(Authentication::getName)
+            .ifPresent(login -> {
+                loginBySessionId.put(session.getId(), login);
+                sessionIdsByLogin.compute(login, (key, ids) -> {
+                    Set<String> added = ids == null ? ConcurrentHashMap.newKeySet() : ids;
+                    added.add(session.getId());
+                    return added;
+                });
+            });
+    }
+
+    @EventListener
+    void onDeleted(SessionDeletedEvent event) {
+        remove(event);
+    }
+
+    @EventListener
+    void onExpired(SessionExpiredEvent event) {
+        remove(event);
+    }
+
+    /**
+     * Ends the sessions of a user.
+     *
+     * @param login the login of the user.
+     * @param keepCurrentSession whether the session of the current request stays: the one of the user changing its own
+     * password.
+     */
+    public void endSessions(String login, boolean keepCurrentSession) {
+        Set<String> ids = sessionIdsByLogin.get(login);
+        if (ids == null) {
+            return;
+        }
+        String currentId = keepCurrentSession ? currentSessionId() : null;
+        for (String id : List.copyOf(ids)) {
+            if (!id.equals(currentId)) {
+                remove(id);
+                sessionStore.deleteSession(id);
+            }
+        }
+    }
+
+    /** The number of open sessions of a user. */
+    int count(String login) {
+        Set<String> ids = sessionIdsByLogin.get(login);
+        return ids == null ? 0 : ids.size();
+    }
+
+    private void remove(AbstractSessionEvent event) {
+        remove(event.getSource().getId());
+    }
+
+    private void remove(String id) {
+        String login = loginBySessionId.remove(id);
+        if (login != null) {
+            sessionIdsByLogin.computeIfPresent(login, (key, ids) -> {
+                ids.remove(id);
+                return ids.isEmpty() ? null : ids;
+            });
+        }
+    }
+
+    @Nullable
+    private static String currentSessionId() {
+        return ServerRequestContext.currentRequest().flatMap(SessionForRequest::find).map(Session::getId).orElse(null);
+    }
+}

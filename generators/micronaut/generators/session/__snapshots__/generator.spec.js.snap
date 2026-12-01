@@ -29,6 +29,9 @@ exports[`SubGenerator micronaut:session of micronaut JHipster blueprint > run > 
   "src/main/java/com/mycompany/myapp/security/RememberMeService.java": {
     "stateCleared": "modified",
   },
+  "src/main/java/com/mycompany/myapp/security/UserSessions.java": {
+    "stateCleared": "modified",
+  },
   "src/main/java/com/mycompany/myapp/web/rest/AccountSessionResource.java": {
     "stateCleared": "modified",
   },
@@ -41,10 +44,19 @@ exports[`SubGenerator micronaut:session of micronaut JHipster blueprint > run > 
   "src/test/java/com/mycompany/myapp/security/CsrfIT.java": {
     "stateCleared": "modified",
   },
+  "src/test/java/com/mycompany/myapp/security/RememberMeBehindProxyIT.java": {
+    "stateCleared": "modified",
+  },
+  "src/test/java/com/mycompany/myapp/security/RememberMeClientAddressHeaderIT.java": {
+    "stateCleared": "modified",
+  },
   "src/test/java/com/mycompany/myapp/security/RememberMeCookieIT.java": {
     "stateCleared": "modified",
   },
   "src/test/java/com/mycompany/myapp/security/RememberMeIT.java": {
+    "stateCleared": "modified",
+  },
+  "src/test/java/com/mycompany/myapp/security/UserSessionsIT.java": {
     "stateCleared": "modified",
   },
   "src/test/java/com/mycompany/myapp/web/rest/AccountSessionResourceIT.java": {

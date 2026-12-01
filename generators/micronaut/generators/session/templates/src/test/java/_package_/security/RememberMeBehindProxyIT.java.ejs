@@ -1,0 +1,102 @@
+package <%= packageName %>.security;
+
+import static <%= packageName %>.test.util.TestUtil.exchange;
+import static org.assertj.core.api.Assertions.assertThat;
+
+<%_ if (cacheProvider === 'redis') { _%>
+import <%= packageName %>.RedisTestContainerExtension;
+import org.junit.jupiter.api.extension.ExtendWith;
+<%_ } _%>
+import <%= packageName %>.<%= mainClass %>;
+import <%= packageName %>.domain.User;
+import <%= packageName %>.repository.PersistentTokenRepository;
+import <%= packageName %>.repository.UserRepository;
+import io.micronaut.context.annotation.Property;
+import io.micronaut.http.HttpHeaders;
+import io.micronaut.http.HttpRequest;
+import io.micronaut.http.HttpResponse;
+import io.micronaut.http.MediaType;
+import io.micronaut.http.MutableHttpRequest;
+import io.micronaut.http.client.annotation.Client;
+import io.micronaut.rxjava3.http.client.Rx3HttpClient;
+import io.micronaut.test.extensions.junit5.annotation.MicronautTest;
+import jakarta.inject.Inject;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+/**
+ * Integration tests of the address of a remember-me login behind a proxy declared as the comment of
+ * {@code micronaut.server.host-resolution} in {@code application.yml} tells (the hosts it answers for): the address the
+ * proxy forwards, when it is one.
+ */
+<%_ if (cacheProvider === 'redis') { _%>
+@ExtendWith(RedisTestContainerExtension.class)
+<%_ } _%>
+@MicronautTest(application = <%= mainClass %>.class, transactional = false)
+@Property(name = "micronaut.server.host-resolution.allowed-hosts", value = "https://www\\.example\\.com")
+class RememberMeBehindProxyIT {
+
+    private static final String LOGIN = "user-remember-me-proxy";
+
+    @Inject
+    PasswordEncoder passwordEncoder;
+
+    @Inject
+    UserRepository userRepository;
+
+    @Inject
+    PersistentTokenRepository persistentTokenRepository;
+
+    @Inject
+    @Client("/")
+    Rx3HttpClient client;
+
+    @BeforeEach
+    void initTest() {
+        User created = new User();
+        created.setLogin(LOGIN);
+        created.setEmail(LOGIN + "@example.com");
+        created.setActivated(true);
+        created.setPassword(passwordEncoder.encode("test-password"));
+        userRepository.saveAndFlush(created);
+    }
+
+    @AfterEach
+    void cleanUpTest() {
+        persistentTokenRepository.findByUserLogin(LOGIN).forEach(persistentTokenRepository::delete);
+        userRepository.findOneByLogin(LOGIN).ifPresent(userRepository::delete);
+    }
+
+    private String addressOfALoginWith(String header, String value) {
+        MutableHttpRequest<String> request = HttpRequest.POST(
+            "/api/authentication",
+            "username=" + LOGIN + "&password=test-password&remember-me=true"
+        )
+            .contentType(MediaType.APPLICATION_FORM_URLENCODED_TYPE)
+            .header(header, value);
+        HttpResponse<?> response = exchange(client, request);
+        String cookie = response
+            .getHeaders()
+            .getAll(HttpHeaders.SET_COOKIE)
+            .stream()
+            .filter(setCookie -> setCookie.startsWith("remember-me="))
+            .findFirst()
+            .orElseThrow(() -> new AssertionError("No remember-me cookie"));
+        String series = cookie.substring("remember-me=".length(), cookie.indexOf(':'));
+        return persistentTokenRepository.findById(series).orElseThrow().getIpAddress();
+    }
+
+    @Test
+    void theAddressIsTheOneTheProxyForwards() {
+        assertThat(addressOfALoginWith("X-Forwarded-For", "203.0.113.7, 10.0.0.1")).isEqualTo("203.0.113.7");
+        assertThat(addressOfALoginWith("Forwarded", "for=198.51.100.4;proto=https")).isEqualTo("198.51.100.4");
+        assertThat(addressOfALoginWith("Forwarded", "for=\"[2001:db8::17]:4711\"")).isEqualTo("2001:db8:0:0:0:0:0:17");
+    }
+
+    @Test
+    void aForwardedValueThatIsNoAddressIsNotTaken() {
+        assertThat(addressOfALoginWith("X-Forwarded-For", "unknown")).isIn("127.0.0.1", "0:0:0:0:0:0:0:1");
+        assertThat(addressOfALoginWith("X-Forwarded-For", "evil.example")).isIn("127.0.0.1", "0:0:0:0:0:0:0:1");
+    }
+}

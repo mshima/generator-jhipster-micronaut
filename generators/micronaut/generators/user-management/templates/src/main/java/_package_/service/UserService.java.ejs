@@ -18,6 +18,7 @@ import <%= packageName %>.service.util.RandomUtil;
 import <%= packageName %>.security.PasswordEncoder;
 <%_ if (usesRememberMe) { _%>
 import <%= packageName %>.security.RememberMeService;
+import <%= packageName %>.security.UserSessions;
 <%_ } _%>
 <%_ if (usesCache) { _%>
 import io.micronaut.cache.CacheManager;
@@ -59,9 +60,11 @@ public class UserService {
 <%_ if (usesRememberMe) { _%>
 
     private final PersistentTokenRepository persistentTokenRepository;
+
+    private final UserSessions userSessions;
 <%_ } _%>
 
-    public UserService(UserRepository userRepository, PasswordEncoder passwordEncoder, AuthorityRepository authorityRepository<% if (usesCache) { %>, CacheManager cacheManager<% } %><% if (usesRememberMe) { %>, PersistentTokenRepository persistentTokenRepository<% } %>) {
+    public UserService(UserRepository userRepository, PasswordEncoder passwordEncoder, AuthorityRepository authorityRepository<% if (usesCache) { %>, CacheManager cacheManager<% } %><% if (usesRememberMe) { %>, PersistentTokenRepository persistentTokenRepository, UserSessions userSessions<% } %>) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.authorityRepository = authorityRepository;
@@ -70,6 +73,7 @@ public class UserService {
 <%_ } _%>
 <%_ if (usesRememberMe) { _%>
         this.persistentTokenRepository = persistentTokenRepository;
+        this.userSessions = userSessions;
 <%_ } _%>
     }
 
@@ -99,6 +103,7 @@ public class UserService {
                 user.setResetDate(null);
   <%_ if (usesRememberMe) { _%>
                 removePersistentTokens(user);
+                userSessions.endSessions(user.getLogin(), false);
   <%_ } _%>
   <%_ if (usesCache) { _%>
                 this.clearUserCaches(user);
@@ -219,6 +224,10 @@ public class UserService {
   <%_ if (usesCache) { _%>
                 this.clearUserCaches(user);
   <%_ } _%>
+  <%_ if (usesRememberMe) { _%>
+                String previousLogin = user.getLogin();
+                Set<String> previousAuthorities = user.getAuthorities().stream().map(Authority::getName).collect(Collectors.toSet());
+  <%_ } _%>
                 user.setLogin(userDTO.getLogin().toLowerCase());
                 user.setFirstName(userDTO.getFirstName());
                 user.setLastName(userDTO.getLastName());
@@ -242,6 +251,16 @@ public class UserService {
                         .map(Optional::get)
                         .forEach(managedAuthorities::add);
                 }
+  <%_ if (usesRememberMe) { _%>
+                if (
+                    !userDTO.isActivated() ||
+                    !previousLogin.equals(user.getLogin()) ||
+                    !previousAuthorities.equals(managedAuthorities.stream().map(Authority::getName).collect(Collectors.toSet()))
+                ) {
+                    // A session keeps the login and the authorities it started with
+                    userSessions.endSessions(previousLogin, false);
+                }
+  <%_ } _%>
                 user = userRepository.save(user);
   <%_ if (usesCache) { _%>
                 this.clearUserCaches(user);
@@ -256,6 +275,7 @@ public class UserService {
         userRepository.findOneByLogin(login).ifPresent(user -> {
   <%_ if (usesRememberMe) { _%>
             removePersistentTokens(user);
+            userSessions.endSessions(user.getLogin(), false);
   <%_ } _%>
             userRepository.delete(user);
   <%_ if (usesCache) { _%>
@@ -277,6 +297,8 @@ public class UserService {
                 user.setPassword(encryptedPassword);
   <%_ if (usesRememberMe) { _%>
                 removePersistentTokens(user);
+                // The other sessions of the user end; the one changing the password stays
+                userSessions.endSessions(user.getLogin(), true);
   <%_ } _%>
                 user = userRepository.update(user);
   <%_ if (usesCache) { _%>

@@ -1,0 +1,260 @@
+package <%= packageName %>.security;
+
+import static <%= packageName %>.test.util.TestUtil.exchange;
+import static org.assertj.core.api.Assertions.assertThat;
+
+<%_ if (cacheProvider === 'redis') { _%>
+import <%= packageName %>.RedisTestContainerExtension;
+import org.junit.jupiter.api.extension.ExtendWith;
+<%_ } _%>
+import <%= packageName %>.<%= mainClass %>;
+import <%= packageName %>.domain.User;
+import <%= packageName %>.repository.AuthorityRepository;
+import <%= packageName %>.repository.UserRepository;
+import <%= packageName %>.service.UserService;
+import <%= packageName %>.service.dto.AdminUserDTO;
+import <%= packageName %>.web.rest.vm.KeyAndPasswordVM;
+import io.micronaut.http.HttpHeaders;
+import io.micronaut.http.HttpRequest;
+import io.micronaut.http.HttpResponse;
+import io.micronaut.http.HttpStatus;
+import io.micronaut.http.MediaType;
+import io.micronaut.http.client.annotation.Client;
+import io.micronaut.http.cookie.Cookie;
+import io.micronaut.rxjava3.http.client.Rx3HttpClient;
+import io.micronaut.session.Session;
+import io.micronaut.session.SessionConfiguration;
+import io.micronaut.session.SessionStore;
+import io.micronaut.test.extensions.junit5.annotation.MicronautTest;
+import jakarta.inject.Inject;
+import java.time.Instant;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+/**
+ * Integration tests of the end of the sessions of a user ({@link UserSessions}): a change or a reset of the password, the
+ * deactivation, the deletion, another login or other authorities end them; the session changing its own password stays.
+ */
+<%_ if (cacheProvider === 'redis') { _%>
+@ExtendWith(RedisTestContainerExtension.class)
+<%_ } _%>
+@MicronautTest(application = <%= mainClass %>.class, transactional = false)
+class UserSessionsIT {
+
+    private static final String SESSION_COOKIE = "JSESSIONID";
+
+    private static final String REMEMBER_ME_COOKIE = "remember-me";
+
+    private static final String LOGIN = "user-sessions";
+
+    @Inject
+    PasswordEncoder passwordEncoder;
+
+    @Inject
+    UserRepository userRepository;
+
+    @Inject
+    AuthorityRepository authorityRepository;
+
+    @Inject
+    UserService userService;
+
+    @Inject
+    UserSessions userSessions;
+
+    @Inject
+    SessionStore<Session> sessionStore;
+
+    @Inject
+    SessionConfiguration sessionConfiguration;
+
+    @Inject
+    @Client("/")
+    Rx3HttpClient client;
+
+    @BeforeEach
+    void initTest() {
+        User created = new User();
+        created.setLogin(LOGIN);
+        created.setEmail(LOGIN + "@example.com");
+        created.setActivated(true);
+        created.setPassword(passwordEncoder.encode("test-password"));
+        created.setAuthorities(new HashSet<>(Set.of(authorityRepository.findById(AuthoritiesConstants.USER).orElseThrow())));
+        userRepository.saveAndFlush(created);
+    }
+
+    @AfterEach
+    void cleanUpTest() {
+        // The tokens and the authorities of the user deleted with it
+        userService.deleteUser(LOGIN);
+        userService.deleteUser(LOGIN + "-renamed");
+    }
+
+    private HttpResponse<?> login(String rememberMe) {
+        return exchange(
+            client,
+            HttpRequest.POST("/api/authentication", "username=" + LOGIN + "&password=test-password" + rememberMe)
+                .contentType(MediaType.APPLICATION_FORM_URLENCODED_TYPE)
+                .header(HttpHeaders.USER_AGENT, "User sessions test agent")
+        );
+    }
+
+    private static String cookieValue(HttpResponse<?> response, String name) {
+        return response
+            .getHeaders()
+            .getAll(HttpHeaders.SET_COOKIE)
+            .stream()
+            .filter(cookie -> cookie.startsWith(name + "="))
+            .map(cookie -> cookie.substring(name.length() + 1, cookie.indexOf(';')))
+            .findFirst()
+            .orElseThrow(() -> new AssertionError("No cookie " + name));
+    }
+
+    private String session() {
+        return cookieValue(login(""), SESSION_COOKIE);
+    }
+
+    private int account(String session) {
+        return exchange(client, HttpRequest.GET("/api/account").cookie(Cookie.of(SESSION_COOKIE, session))).code();
+    }
+
+    private AdminUserDTO user() {
+        return new AdminUserDTO(userRepository.findOneWithAuthoritiesByLogin(LOGIN).orElseThrow());
+    }
+
+    @Test
+    void aChangeOfThePasswordEndsTheOtherSessionsAndKeepsItsOwn() {
+        String own = session();
+        String other = session();
+        assertThat(account(other)).isEqualTo(HttpStatus.OK.getCode());
+
+        HttpResponse<?> response = exchange(
+            client,
+            HttpRequest.POST(
+                "/api/account/change-password",
+                Map.of("currentPassword", "test-password", "newPassword", "new-password")
+            ).cookie(Cookie.of(SESSION_COOKIE, own))
+        );
+
+        assertThat(response.code()).isEqualTo(HttpStatus.OK.getCode());
+        assertThat(account(other)).isEqualTo(HttpStatus.UNAUTHORIZED.getCode());
+        assertThat(account(own)).isEqualTo(HttpStatus.OK.getCode());
+    }
+
+    @Test
+    void theResetOfThePasswordEndsTheSessions() {
+        String session = session();
+        User found = userRepository.findOneByLogin(LOGIN).orElseThrow();
+        found.setResetKey("user-sessions-reset");
+        found.setResetDate(Instant.now());
+        userRepository.update(found);
+        KeyAndPasswordVM keyAndPassword = new KeyAndPasswordVM();
+        keyAndPassword.setKey("user-sessions-reset");
+        keyAndPassword.setNewPassword("new-password");
+
+        HttpResponse<?> response = exchange(client, HttpRequest.POST("/api/account/reset-password/finish", keyAndPassword));
+
+        assertThat(response.code()).isEqualTo(HttpStatus.OK.getCode());
+        assertThat(account(session)).isEqualTo(HttpStatus.UNAUTHORIZED.getCode());
+    }
+
+    @Test
+    void theDeactivationEndsTheSessions() {
+        String session = session();
+        AdminUserDTO deactivated = user();
+        deactivated.setActivated(false);
+
+        userService.updateUser(deactivated);
+
+        assertThat(account(session)).isEqualTo(HttpStatus.UNAUTHORIZED.getCode());
+    }
+
+    @Test
+    void theDeletionEndsTheSessions() {
+        String session = session();
+
+        userService.deleteUser(LOGIN);
+
+        assertThat(sessionStore.findSession(session).join()).isEmpty();
+        assertThat(account(session)).isEqualTo(HttpStatus.UNAUTHORIZED.getCode());
+    }
+
+    @Test
+    void otherAuthoritiesEndTheSessions() {
+        String session = session();
+        AdminUserDTO promoted = user();
+        promoted.setAuthorities(Set.of(AuthoritiesConstants.USER, AuthoritiesConstants.ADMIN));
+
+        userService.updateUser(promoted);
+
+        assertThat(account(session)).isEqualTo(HttpStatus.UNAUTHORIZED.getCode());
+    }
+
+    @Test
+    void anotherLoginEndsTheSessions() {
+        String session = session();
+        AdminUserDTO renamed = user();
+        renamed.setLogin(LOGIN + "-renamed");
+
+        userService.updateUser(renamed);
+
+        assertThat(account(session)).isEqualTo(HttpStatus.UNAUTHORIZED.getCode());
+    }
+
+    @Test
+    void anUpdateKeepingTheLoginTheAuthoritiesAndTheActivationKeepsTheSessions() {
+        String session = session();
+        AdminUserDTO updated = user();
+        updated.setFirstName("Kept");
+
+        userService.updateUser(updated);
+
+        assertThat(account(session)).isEqualTo(HttpStatus.OK.getCode());
+    }
+
+    @Test
+    void theSessionsOfTheRememberMeGraceExpireAndEndLikeAnyOther() {
+        String rememberMe = cookieValue(login("&remember-me=true"), REMEMBER_ME_COOKIE);
+        // The rotation, then a request sent at the same time with the value just replaced: a session each
+        String rotating = cookieValue(
+            exchange(client, HttpRequest.GET("/api/account").cookie(Cookie.of(REMEMBER_ME_COOKIE, rememberMe))),
+            SESSION_COOKIE
+        );
+        String concurrent = cookieValue(
+            exchange(client, HttpRequest.GET("/api/account").cookie(Cookie.of(REMEMBER_ME_COOKIE, rememberMe))),
+            SESSION_COOKIE
+        );
+        assertThat(concurrent).isNotEqualTo(rotating);
+        for (String session : new String[] { rotating, concurrent }) {
+            assertThat(sessionStore.findSession(session).join()).hasValueSatisfying(found ->
+                assertThat(found.getMaxInactiveInterval()).isEqualTo(sessionConfiguration.getMaxInactiveInterval())
+            );
+        }
+        AdminUserDTO deactivated = user();
+        deactivated.setActivated(false);
+
+        userService.updateUser(deactivated);
+
+        assertThat(account(rotating)).isEqualTo(HttpStatus.UNAUTHORIZED.getCode());
+        assertThat(account(concurrent)).isEqualTo(HttpStatus.UNAUTHORIZED.getCode());
+    }
+
+    @Test
+    void aSessionLeavesTheIndexWhenItEnds() throws InterruptedException {
+        String session = session();
+        assertThat(userSessions.count(LOGIN)).isEqualTo(1);
+
+        exchange(client, HttpRequest.POST("/api/logout", Map.of()).cookie(Cookie.of(SESSION_COOKIE, session)));
+
+        // The store tells of the deletion on a thread of its own, after the answer
+        long deadline = System.currentTimeMillis() + 5000;
+        while (userSessions.count(LOGIN) > 0 && System.currentTimeMillis() < deadline) {
+            Thread.sleep(50);
+        }
+        assertThat(userSessions.count(LOGIN)).isZero();
+    }
+}
