@@ -28,6 +28,9 @@ const authoritiesOf = authority =>
     .map(name => name.trim())
     .filter(Boolean);
 
+/** The longest text of a String field without a maxlength: the length of its column. */
+const DEFAULT_STRING_MAXLENGTH = 255;
+
 /** The field types of a blob, which are not filtered. */
 const BLOB_TYPES = ['byte[]', 'ByteBuffer'];
 
@@ -230,6 +233,20 @@ export default class extends BaseApplicationGenerator {
 
   get [BaseApplicationGenerator.PREPARING_EACH_ENTITY]() {
     return this.asPreparingEachEntityTaskGroup({
+      // To be removed once generator-jhipster prepares this value itself. It runs before the fields are prepared, so
+      // the validations of the server and of the client are derived from it.
+      defaultStringMaxlength({ entity }) {
+        if (entity.builtIn) return;
+        for (const field of entity.fields) {
+          const rules = field.fieldValidateRules ?? [];
+          if (field.fieldType !== 'String' || field.id || rules.includes('maxlength')) continue;
+          if (Number(field.fieldValidateRulesMinlength ?? 0) > DEFAULT_STRING_MAXLENGTH) continue;
+
+          field.fieldValidate = true;
+          field.fieldValidateRules = [...rules, 'maxlength'];
+          field.fieldValidateRulesMaxlength = DEFAULT_STRING_MAXLENGTH;
+        }
+      },
       entityAuthorities({ entity }) {
         // The authorities of the routes of an entity: the ones of entityAuthority (@EntityAuthority of the JDL, ROLE_ADMIN
         // for an admin entity) write and read, the ones of entityReadAuthority (@EntityReadAuthority) only read. Without
