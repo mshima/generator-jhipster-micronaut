@@ -90,6 +90,20 @@ export default class extends BaseApplicationGenerator {
 
   get [BaseApplicationGenerator.PREPARING]() {
     return this.asPreparingTaskGroup({
+      refuseUnsupportedOptions() {
+        // An option the blueprint does not implement is refused instead of generating a part of it. The application type
+        // comes first: a gateway is reactive by default.
+        const { applicationType, reactive, databaseType } = this.jhipsterConfig;
+        if (applicationType === 'gateway') {
+          throw new Error('applicationType is gateway: the blueprint has no gateway. Set applicationType to monolith or microservice.');
+        }
+        if (reactive) {
+          throw new Error('reactive is true: the blueprint has no reactive application. Set reactive to false.');
+        }
+        if (databaseType && databaseType !== 'sql') {
+          throw new Error(`databaseType is ${databaseType}: the blueprint supports SQL databases only. Set databaseType to sql.`);
+        }
+      },
       refuseUsersOfItsOwnWithOauth2({ application }) {
         if (!application.authenticationTypeOauth2) return;
         // With OAuth2 the users are the ones of the identity provider: the application keeps no user of its own, so an

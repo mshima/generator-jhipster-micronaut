@@ -162,4 +162,42 @@ describe('SubGenerator micronaut:bootstrap of micronaut JHipster blueprint', () 
       await expect(run({ searchEngine: 'no' })).resolves.toBeUndefined();
     });
   });
+
+  describe('an option the blueprint does not implement', () => {
+    const run = config =>
+      helpers
+        .run(SUB_GENERATOR_NAMESPACE)
+        .withJHipsterConfig(config)
+        .withOptions({
+          ignoreNeedlesError: true,
+        })
+        .withJHipsterGenerators()
+        .withConfiguredBlueprint()
+        .withBlueprintConfig({})
+        .then(() => undefined);
+
+    for (const databaseType of ['mongodb', 'cassandra', 'couchbase', 'neo4j', 'no']) {
+      it(`databaseType ${databaseType} is refused`, async () => {
+        await expect(run({ databaseType })).rejects.toThrow(
+          new RegExp(`databaseType is ${databaseType}: the blueprint supports SQL databases only`),
+        );
+      });
+    }
+
+    it('applicationType gateway is refused', async () => {
+      await expect(run({ applicationType: 'gateway' })).rejects.toThrow(/applicationType is gateway: the blueprint has no gateway/);
+    });
+
+    it('a reactive gateway is refused as a gateway', async () => {
+      await expect(run({ applicationType: 'gateway', reactive: true })).rejects.toThrow(/applicationType is gateway/);
+    });
+
+    it('reactive true is refused', async () => {
+      await expect(run({ reactive: true })).rejects.toThrow(/reactive is true: the blueprint has no reactive application/);
+    });
+
+    it('is accepted when not asked: a SQL microservice that is not reactive', async () => {
+      await expect(run({ applicationType: 'microservice', reactive: false, databaseType: 'sql' })).resolves.toBeUndefined();
+    });
+  });
 });
