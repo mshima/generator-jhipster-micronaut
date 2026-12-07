@@ -110,7 +110,7 @@ export const userManagementFiles = {
   securityTest: [
     javaTestPackageTemplatesBlock({
       condition: generator => !generator.skipUserManagement,
-      templates: ['security/DomainUserDetailsServiceIT.java'],
+      templates: ['security/DomainUserDetailsServiceIT.java', 'security/UnreadableUserLoginIT.java'],
     }),
   ],
   serviceTest: [

@@ -1,0 +1,70 @@
+package <%= packageName %>.security;
+
+import static <%= packageName %>.test.util.TestUtil.exchange;
+import static <%= packageName %>.test.util.TestUtil.problem;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+<%_ if (cacheProvider === 'redis') { _%>
+import <%= packageName %>.RedisTestContainerExtension;
+import org.junit.jupiter.api.extension.ExtendWith;
+<%_ } _%>
+import <%= packageName %>.<%= mainClass %>;
+import <%= packageName %>.repository.UserRepository;
+<%_ if (authenticationType !== 'session') { _%>
+import <%= packageName %>.web.rest.vm.LoginVM;
+<%_ } _%>
+import io.micronaut.http.HttpRequest;
+import io.micronaut.http.HttpResponse;
+import io.micronaut.http.HttpStatus;
+<%_ if (authenticationType === 'session') { _%>
+import io.micronaut.http.MediaType;
+<%_ } _%>
+import io.micronaut.http.client.annotation.Client;
+import io.micronaut.rxjava3.http.client.Rx3HttpClient;
+import io.micronaut.test.annotation.MockBean;
+import io.micronaut.test.extensions.junit5.annotation.MicronautTest;
+import jakarta.inject.Inject;
+import org.junit.jupiter.api.Test;
+
+/**
+ * A login whose user cannot be read is an error of the server, not wrong credentials.
+ */
+<%_ if (cacheProvider === 'redis') { _%>
+@ExtendWith(RedisTestContainerExtension.class)
+<%_ } _%>
+@MicronautTest(application = <%= mainClass %>.class, transactional = false)
+class UnreadableUserLoginIT {
+
+    @Inject
+    @Client("/")
+    Rx3HttpClient client;
+
+    @MockBean(UserRepository.class)
+    UserRepository userRepository() {
+        UserRepository repository = mock(UserRepository.class);
+        when(repository.findOneWithAuthoritiesByLogin(anyString())).thenThrow(new IllegalStateException("The database is down"));
+        return repository;
+    }
+
+    @Test
+    void loginIsAnErrorOfTheServer() {
+<%_ if (authenticationType === 'session') { _%>
+        HttpResponse<?> response = exchange(
+            client,
+            HttpRequest.POST("/api/authentication", "username=admin&password=admin").contentType(MediaType.APPLICATION_FORM_URLENCODED_TYPE)
+        );
+<%_ } else { _%>
+        LoginVM login = new LoginVM();
+        login.setUsername("admin");
+        login.setPassword("admin");
+        HttpResponse<?> response = exchange(client, HttpRequest.POST("/api/authenticate", login));
+<%_ } _%>
+
+        assertThat(response.status().getCode()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR.getCode());
+        assertThat(problem(response).get("message")).isEqualTo("error.http.500");
+        assertThat(problem(response).get("detail")).isEqualTo("Authentication is unavailable");
+    }
+}

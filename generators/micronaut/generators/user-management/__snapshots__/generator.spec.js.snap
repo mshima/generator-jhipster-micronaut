@@ -104,6 +104,9 @@ exports[`SubGenerator micronaut:user-management of micronaut JHipster blueprint 
   "src/test/java/com/mycompany/myapp/security/DomainUserDetailsServiceIT.java": {
     "stateCleared": "modified",
   },
+  "src/test/java/com/mycompany/myapp/security/UnreadableUserLoginIT.java": {
+    "stateCleared": "modified",
+  },
   "src/test/java/com/mycompany/myapp/service/MailConfigurationIT.java": {
     "stateCleared": "modified",
   },
