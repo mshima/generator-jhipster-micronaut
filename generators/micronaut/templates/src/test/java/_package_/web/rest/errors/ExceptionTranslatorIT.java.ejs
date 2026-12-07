@@ -17,6 +17,9 @@ import io.micronaut.http.HttpRequest;
 import io.micronaut.http.HttpResponse;
 import io.micronaut.http.HttpStatus;
 import io.micronaut.http.MediaType;
+<%_ if (databaseTypeSql) { _%>
+import io.micronaut.http.MutableHttpRequest;
+<%_ } _%>
 import io.micronaut.http.client.annotation.Client;
 import io.micronaut.rxjava3.http.client.Rx3HttpClient;
 import io.micronaut.test.extensions.junit5.annotation.MicronautTest;
@@ -45,12 +48,70 @@ public class ExceptionTranslatorIT {
 
 <%_ if (databaseTypeSql) { _%>
     @Test
-    public void testDataIntegrityViolation() throws Exception {
-        HttpResponse<?> response = exchange(client, asUser(HttpRequest.GET(BASE_URL + "/data-integrity-violation")));
+    public void testMissingReference() throws Exception {
+        assertDataIntegrityViolation(HttpRequest.POST(BASE_URL + "/missing-reference", ""), HttpStatus.BAD_REQUEST);
+    }
 
-        assertProblem(response, HttpStatus.BAD_REQUEST, BASE_URL + "/data-integrity-violation");
+    @Test
+    public void testMissingRecordOfAReadIsAnErrorOfTheServer() throws Exception {
+        assertServerError(HttpRequest.GET(BASE_URL + "/missing-record"));
+    }
+
+    @Test
+    public void testUniqueViolation() throws Exception {
+        assertDataIntegrityViolation(HttpRequest.POST(BASE_URL + "/unique-violation", ""), HttpStatus.CONFLICT);
+    }
+
+    @Test
+    public void testForeignKeyViolation() throws Exception {
+        assertDataIntegrityViolation(HttpRequest.POST(BASE_URL + "/foreign-key-violation", ""), HttpStatus.BAD_REQUEST);
+    }
+
+    @Test
+    public void testRecordInUse() throws Exception {
+        assertDataIntegrityViolation(HttpRequest.DELETE(BASE_URL + "/record-in-use"), HttpStatus.CONFLICT);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    public void testMissingValue() throws Exception {
+        HttpResponse<?> response = exchange(client, asUser(HttpRequest.POST(BASE_URL + "/missing-value", "")));
+
+        assertProblem(response, HttpStatus.BAD_REQUEST, BASE_URL + "/missing-value");
+        assertThat(problem(response).get("message")).isEqualTo(ErrorConstants.ERR_VALIDATION);
+        List<Map<String, String>> fieldErrors = (List<Map<String, String>>) problem(response).get("fieldErrors");
+        assertThat(fieldErrors).hasSize(1);
+        assertThat(fieldErrors.get(0).get("objectName")).isEqualTo("test");
+        assertThat(fieldErrors.get(0).get("field")).isEqualTo("name");
+        assertThat(fieldErrors.get(0).get("code")).isEqualTo("NotNull");
+    }
+
+    @Test
+    public void testCharacterTheDatabaseCannotStore() throws Exception {
+        assertDataIntegrityViolation(HttpRequest.POST(BASE_URL + "/data-error/22021", ""), HttpStatus.BAD_REQUEST);
+    }
+
+    @Test
+    public void testOtherDataErrorIsAnErrorOfTheServer() throws Exception {
+        assertServerError(HttpRequest.POST(BASE_URL + "/data-error/22001", ""));
+    }
+
+    private void assertDataIntegrityViolation(MutableHttpRequest<?> request, HttpStatus status) {
+        String path = request.getPath();
+        HttpResponse<?> response = exchange(client, asUser(request));
+
+        assertProblem(response, status, path);
         assertThat(problem(response).get("message")).isEqualTo(ErrorConstants.ERR_DATA_INTEGRITY_VIOLATION);
         assertThat(problem(response)).doesNotContainKey("fieldErrors");
+    }
+
+    private void assertServerError(MutableHttpRequest<?> request) {
+        String path = request.getPath();
+        HttpResponse<?> response = exchange(client, asUser(request));
+
+        assertProblem(response, HttpStatus.INTERNAL_SERVER_ERROR, path);
+        assertThat(problem(response).get("message")).isEqualTo("error.http.500");
+        assertThat(problem(response).get("detail")).isEqualTo("Failure during data access");
     }
 
 <%_ } _%>

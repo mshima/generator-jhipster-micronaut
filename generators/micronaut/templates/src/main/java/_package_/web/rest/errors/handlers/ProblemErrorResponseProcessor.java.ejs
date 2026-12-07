@@ -35,10 +35,14 @@ import jakarta.validation.ElementKind;
 import jakarta.validation.Path;
 import java.util.ArrayList;
 import java.util.List;
+<%_ if (databaseTypeSql) { _%>
+import java.util.Set;
+<%_ } _%>
 import java.util.regex.Pattern;
 <%_ if (databaseTypeSql) { _%>
 import org.hibernate.PropertyValueException;
 import org.hibernate.TransientObjectException;
+import org.hibernate.exception.ConstraintViolationException.ConstraintKind;
 import org.hibernate.exception.DataException;
 <%_ } _%>
 import org.zalando.problem.Problem;
@@ -57,6 +61,10 @@ public class ProblemErrorResponseProcessor extends ProblemHandler implements Err
 
     private static final String UNEXPECTED = "Unexpected runtime exception";
     private static final String UNREADABLE = "Failed to read request";
+<%_ if (databaseTypeSql) { _%>
+    private static final String CHARACTER_NOT_IN_REPERTOIRE = "22021";
+    private static final Set<String> SERVER_FILLED_PROPERTIES = Set.of("createdBy", "createdDate", "lastModifiedBy", "lastModifiedDate");
+<%_ } _%>
     private static final Pattern QUALIFIED_CLASS_NAME = Pattern.compile("\\b[a-z_][a-z0-9_]*+(?:\\.[a-z_][a-z0-9_]*+)*+\\.[A-Z]");
 
     @Override
@@ -79,22 +87,12 @@ public class ProblemErrorResponseProcessor extends ProblemHandler implements Err
     private static Problem toProblem(HttpStatus status, @Nullable Throwable cause, HttpRequest<?> request) {
         ConstraintViolationException violations = findCause(cause, ConstraintViolationException.class);
         if (violations != null) {
-            return Problem.builder()
-                .withType(ErrorConstants.CONSTRAINT_VIOLATION_TYPE)
-                .withTitle("Method argument not valid")
-                .withStatus(Status.BAD_REQUEST)
-                .withDetail(ErrorConstants.VALIDATION_DETAIL)
-                .with(MESSAGE_KEY, ErrorConstants.ERR_VALIDATION)
-                .with(FIELD_ERRORS_KEY, fieldErrors(violations))
-                .build();
+            return validationProblem(fieldErrors(violations));
         }
 <%_ if (databaseTypeSql) { _%>
-        if (isDataIntegrityViolation(cause)) {
-            return Problem.builder()
-                .withStatus(Status.BAD_REQUEST)
-                .withDetail("Data integrity violation")
-                .with(MESSAGE_KEY, ErrorConstants.ERR_DATA_INTEGRITY_VIOLATION)
-                .build();
+        Problem refused = databaseProblem(cause, request);
+        if (refused != null) {
+            return refused;
         }
 <%_ } _%>
         ProblemBuilder builder = Problem.builder().withStatus(Status.valueOf(status.getCode()));
@@ -164,25 +162,62 @@ public class ProblemErrorResponseProcessor extends ProblemHandler implements Err
 
 <%_ if (databaseTypeSql) { _%>
     /**
-     * A value the database refuses: a duplicate of a unique value, a reference to a record that does not exist or
-     * that another record still uses, a value longer than its column.
+     * The problem of data the database or the persistence context refuses because of the request: a duplicate of a
+     * unique value or the removal of a record another one still uses conflict with what is stored, and a reference
+     * to a record that does not exist, a missing required value or a value refused by a constraint are a bad
+     * request. Every other failure of the data access is an error of the server.
      */
-    private static boolean isDataIntegrityViolation(@Nullable Throwable err) {
+    @Nullable
+    private static Problem databaseProblem(@Nullable Throwable err, HttpRequest<?> request) {
+        boolean delete = request.getMethod() == HttpMethod.DELETE;
+        boolean write = Set.of(HttpMethod.POST, HttpMethod.PUT, HttpMethod.PATCH).contains(request.getMethod());
         for (Throwable cause = err; cause != null; cause = cause.getCause()) {
-            if (
-                cause instanceof org.hibernate.exception.ConstraintViolationException ||
-                cause instanceof DataException ||
-                cause instanceof TransientObjectException ||
-                cause instanceof PropertyValueException ||
-                cause instanceof EntityNotFoundException
-            ) {
-                return true;
+            if (cause instanceof org.hibernate.exception.ConstraintViolationException violation) {
+                boolean conflict =
+                    violation.getKind() == ConstraintKind.UNIQUE || (delete && violation.getKind() == ConstraintKind.FOREIGN_KEY);
+                return dataIntegrityViolation(conflict ? Status.CONFLICT : Status.BAD_REQUEST);
+            }
+            if (cause instanceof PropertyValueException missing) {
+                return SERVER_FILLED_PROPERTIES.contains(missing.getPropertyName()) ? null : requiredValue(missing);
+            }
+            // the database cannot store the character in the text of the request
+            if (cause instanceof DataException data && CHARACTER_NOT_IN_REPERTOIRE.equals(data.getSQLState())) {
+                return dataIntegrityViolation(Status.BAD_REQUEST);
+            }
+            if (write && (cause instanceof TransientObjectException || cause instanceof EntityNotFoundException)) {
+                return dataIntegrityViolation(Status.BAD_REQUEST);
             }
         }
-        return false;
+        return null;
+    }
+
+    private static Problem dataIntegrityViolation(Status status) {
+        return Problem.builder()
+            .withStatus(status)
+            .withDetail("Data integrity violation")
+            .with(MESSAGE_KEY, ErrorConstants.ERR_DATA_INTEGRITY_VIOLATION)
+            .build();
+    }
+
+    private static Problem requiredValue(PropertyValueException missing) {
+        String entity = missing.getEntityName().substring(missing.getEntityName().lastIndexOf('.') + 1);
+        return validationProblem(
+            List.of(new FieldErrorVM(NameUtils.decapitalize(entity), missing.getPropertyName(), "must not be null", "NotNull"))
+        );
     }
 
 <%_ } _%>
+    private static Problem validationProblem(List<FieldErrorVM> fieldErrors) {
+        return Problem.builder()
+            .withType(ErrorConstants.CONSTRAINT_VIOLATION_TYPE)
+            .withTitle("Method argument not valid")
+            .withStatus(Status.BAD_REQUEST)
+            .withDetail(ErrorConstants.VALIDATION_DETAIL)
+            .with(MESSAGE_KEY, ErrorConstants.ERR_VALIDATION)
+            .with(FIELD_ERRORS_KEY, fieldErrors)
+            .build();
+    }
+
     @Nullable
     private static <T extends Throwable> T findCause(@Nullable Throwable err, Class<T> type) {
         for (Throwable cause = err; cause != null; cause = cause.getCause()) {

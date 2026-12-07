@@ -6,6 +6,11 @@ import io.micronaut.http.annotation.*;
 import io.micronaut.security.annotation.Secured;
 <%_ if (databaseTypeSql) { _%>
 import jakarta.persistence.EntityNotFoundException;
+import java.sql.SQLException;
+import org.hibernate.PropertyValueException;
+import org.hibernate.exception.ConstraintViolationException;
+import org.hibernate.exception.ConstraintViolationException.ConstraintKind;
+import org.hibernate.exception.DataException;
 <%_ } _%>
 import jakarta.validation.constraints.Size;
 
@@ -15,9 +20,43 @@ import jakarta.validation.Valid;
 public class ExceptionTranslatorTestController {
 
 <%_ if (databaseTypeSql) { _%>
-    @Get("/data-integrity-violation")
-    public void dataIntegrityViolation() {
-        throw new EntityNotFoundException("test data integrity violation");
+    @Post("/missing-reference")
+    public void missingReference() {
+        throw new EntityNotFoundException("test missing reference");
+    }
+
+    @Get("/missing-record")
+    public void missingRecord() {
+        throw new EntityNotFoundException("test missing record");
+    }
+
+    @Post("/unique-violation")
+    public void uniqueViolation() {
+        throw violation(ConstraintKind.UNIQUE);
+    }
+
+    @Post("/foreign-key-violation")
+    public void foreignKeyViolation() {
+        throw violation(ConstraintKind.FOREIGN_KEY);
+    }
+
+    @Delete("/record-in-use")
+    public void recordInUse() {
+        throw violation(ConstraintKind.FOREIGN_KEY);
+    }
+
+    @Post("/missing-value")
+    public void missingValue() {
+        throw new PropertyValueException("test missing value", "com.example.domain.Test", "name");
+    }
+
+    @Post("/data-error/{sqlState}")
+    public void dataError(@PathVariable String sqlState) {
+        throw new DataException("test data error", new SQLException("test", sqlState));
+    }
+
+    private static ConstraintViolationException violation(ConstraintKind kind) {
+        return new ConstraintViolationException("test violation", new SQLException("test"), kind, "test_constraint");
     }
 
 <%_ } _%>
