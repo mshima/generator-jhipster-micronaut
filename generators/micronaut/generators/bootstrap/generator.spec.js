@@ -135,4 +135,31 @@ describe('SubGenerator micronaut:bootstrap of micronaut JHipster blueprint', () 
       await expect(run({ authenticationType: 'jwt', skipUserManagement: false })).resolves.toBeUndefined();
     });
   });
+
+  describe('a search engine', () => {
+    const run = (config, entities) =>
+      helpers
+        .run(SUB_GENERATOR_NAMESPACE)
+        .withJHipsterConfig(config, entities)
+        .withOptions({
+          ignoreNeedlesError: true,
+        })
+        .withJHipsterGenerators()
+        .withConfiguredBlueprint()
+        .withBlueprintConfig({})
+        .then(() => undefined);
+
+    it('of the application is refused', async () => {
+      await expect(run({ searchEngine: 'elasticsearch' })).rejects.toThrow(/searchEngine is set: the blueprint supports no search engine/);
+    });
+
+    it('of an entity is refused', async () => {
+      const entities = [{ name: 'Note', searchEngine: 'elasticsearch', fields: [{ fieldName: 'title', fieldType: 'String' }] }];
+      await expect(run({}, entities)).rejects.toThrow(/The entities Note have a search engine/);
+    });
+
+    it('set to no is accepted', async () => {
+      await expect(run({ searchEngine: 'no' })).resolves.toBeUndefined();
+    });
+  });
 });

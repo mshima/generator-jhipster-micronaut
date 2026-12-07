@@ -31,6 +31,9 @@ const authoritiesOf = authority =>
 /** The longest text of a String field without a maxlength: the length of its column. */
 const DEFAULT_STRING_MAXLENGTH = 255;
 
+/** Whether a value of searchEngine asks for one. */
+const isSearchEngine = value => Boolean(value) && value !== 'no';
+
 /** The field types of a blob, which are not filtered. */
 const BLOB_TYPES = ['byte[]', 'ByteBuffer'];
 
@@ -104,6 +107,18 @@ export default class extends BaseApplicationGenerator {
         if (this.jhipsterConfig.skipUserManagement === false) {
           throw new Error(
             'skipUserManagement is false: with OAuth2 the users are the ones of the identity provider, so the application has no user management of its own (its users, their passwords, registration and administration). The user management of the blueprint is for the JWT and session authentications; with OAuth2 leave skipUserManagement unset or true.',
+          );
+        }
+      },
+      refuseSearchEngine() {
+        // The blueprint has no working support of a search engine: refused instead of generating an application that
+        // does not build.
+        const searched = this.getExistingEntities()
+          .filter(({ definition }) => isSearchEngine(definition.searchEngine))
+          .map(({ name }) => name);
+        if (isSearchEngine(this.jhipsterConfig.searchEngine) || searched.length > 0) {
+          throw new Error(
+            `${searched.length > 0 ? `The entities ${searched.join(', ')} have a search engine` : 'searchEngine is set'}: the blueprint supports no search engine yet. Set searchEngine to no.`,
           );
         }
       },

@@ -193,14 +193,8 @@ export default asCommand({
       cli: {
         type: String,
       },
-      prompt: {
-        type: 'list',
-        message: 'Which search engine would you like to use?',
-      },
-      choices: [
-        { value: 'no', name: 'No search engine' },
-        { value: 'elasticsearch', name: 'Elasticsearch' },
-      ],
+      // Not asked, no search engine is supported: another value is refused by the bootstrap.
+      choices: [{ value: 'no', name: 'No search engine' }],
       scope: 'storage',
     },
     enableSwaggerCodegen: {
