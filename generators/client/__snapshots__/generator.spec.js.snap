@@ -50,9 +50,6 @@ exports[`SubGenerator client of micronaut JHipster blueprint > run > should succ
   "proxy.config.mjs": {
     "stateCleared": "modified",
   },
-  "sonar-project.properties": {
-    "stateCleared": "modified",
-  },
   "src/main/webapp/404.html": {
     "stateCleared": "modified",
   },
@@ -716,6 +713,12 @@ exports[`SubGenerator client of micronaut JHipster blueprint > run > should succ
   "src/main/webapp/app/shared/filter/index.ts": {
     "stateCleared": "modified",
   },
+  "src/main/webapp/app/shared/form/form-values.spec.ts": {
+    "stateCleared": "modified",
+  },
+  "src/main/webapp/app/shared/form/form-values.ts": {
+    "stateCleared": "modified",
+  },
   "src/main/webapp/app/shared/form/index.ts": {
     "stateCleared": "modified",
   },
@@ -756,6 +759,12 @@ exports[`SubGenerator client of micronaut JHipster blueprint > run > should succ
     "stateCleared": "modified",
   },
   "src/main/webapp/app/shared/jhipster/data-utils.ts": {
+    "stateCleared": "modified",
+  },
+  "src/main/webapp/app/shared/jhipster/entity-url.spec.ts": {
+    "stateCleared": "modified",
+  },
+  "src/main/webapp/app/shared/jhipster/entity-url.ts": {
     "stateCleared": "modified",
   },
   "src/main/webapp/app/shared/jhipster/error.constants.ts": {
@@ -831,6 +840,9 @@ exports[`SubGenerator client of micronaut JHipster blueprint > run > should succ
     "stateCleared": "modified",
   },
   "src/main/webapp/app/shared/language/translate.directive.ts": {
+    "stateCleared": "modified",
+  },
+  "src/main/webapp/app/shared/language/translation.provider.spec.ts": {
     "stateCleared": "modified",
   },
   "src/main/webapp/app/shared/language/translation.provider.ts": {
@@ -954,6 +966,9 @@ exports[`SubGenerator client of micronaut JHipster blueprint > run > should succ
     "stateCleared": "modified",
   },
   "src/main/webapp/content/images/logo-jhipster.png": {
+    "stateCleared": "modified",
+  },
+  "src/main/webapp/content/js/loading-error.js": {
     "stateCleared": "modified",
   },
   "src/main/webapp/content/scss/_bootstrap-variables.scss": {
