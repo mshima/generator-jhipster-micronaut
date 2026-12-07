@@ -106,6 +106,43 @@ public class AuthorityResourceIT {
     }
 
     @Test
+    public void createAuthorityWithNameOutOfAPathSegment() throws Exception {
+        long databaseSizeBeforeCreate = authorityRepository.count();
+
+        for (String name : List.of("", ".", "..", "ROLE/A", "ROLE\\A", "ROLE%A", "ROLE;A", "ROLE\u0000A", "ROLE\u0085A")) {
+            authority.setName(name);
+
+            // A name the clients could not put in a URL is refused before it is saved
+            HttpResponse<?> response = exchange(client, asAuthorized(HttpRequest.POST(ENTITY_API_URL, authority)));
+
+            assertThat(response.status().getCode()).as(name).isEqualTo(HttpStatus.BAD_REQUEST.getCode());
+            assertThat(problem(response).get("message")).as(name).isEqualTo("error.idinvalid");
+            assertThat(problem(response).get("params")).as(name).isEqualTo("adminAuthority");
+        }
+        assertThat(authorityRepository.count()).isEqualTo(databaseSizeBeforeCreate);
+    }
+
+    @Test
+    public void createAuthorityWithNameToEncode() throws Exception {
+        String name = "ROLE A?#&+é";
+        authority.setName(name);
+        try {
+            HttpResponse<?> response = exchange(client, asAuthorized(HttpRequest.POST(ENTITY_API_URL, authority)));
+
+            assertThat(response.status().getCode()).isEqualTo(HttpStatus.CREATED.getCode());
+            String location = response.header(HttpHeaders.LOCATION);
+            assertThat(location).isEqualTo(ENTITY_API_URL + "/ROLE%20A%3F%23%26%2B%C3%A9");
+
+            // The authority is read at its Location, with the name decoded
+            HttpResponse<Authority> found = exchange(client, asAuthorized(HttpRequest.GET(location)), Authority.class);
+            assertThat(found.status().getCode()).isEqualTo(HttpStatus.OK.getCode());
+            assertThat(found.body().getName()).isEqualTo(name);
+        } finally {
+            authorityRepository.findById(name).ifPresent(authorityRepository::delete);
+        }
+    }
+
+    @Test
     @SuppressWarnings("unchecked")
     public void checkNameIsRequired() throws Exception {
         long databaseSizeBeforeTest = authorityRepository.count();

@@ -8,6 +8,7 @@ import <%= packageName %>.service.MailService;
 import <%= packageName %>.service.UserService;
 import <%= packageName %>.service.dto.<%= user.adminUserDto %>;
 import <%= packageName %>.util.HeaderUtil;
+import <%= packageName %>.util.PathSegment;
 import <%= packageName %>.util.PaginationUtil;
 import <%= packageName %>.web.rest.errors.BadRequestAlertException;
 import <%= packageName %>.web.rest.errors.EmailAlreadyUsedException;
@@ -117,7 +118,7 @@ public class UserResource {
         } else {
             User newUser = userService.createUser(userDTO);
             mailService.sendCreationEmail(newUser);
-            return HttpResponse.<User>created(new URI("/api/admin/users/" + newUser.getLogin()))
+            return HttpResponse.<User>created(new URI("/api/admin/users/" + PathSegment.encode(newUser.getLogin())))
                 .headers(headers -> HeaderUtil.createAlert(headers, applicationName, "userManagement.created", newUser.getLogin()))
                 .body(newUser);
         }

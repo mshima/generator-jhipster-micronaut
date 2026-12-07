@@ -1,34 +1,36 @@
 package <%= packageName %>.security;
 
+import <%= packageName %>.web.rest.errors.handlers.ProblemHandler;
+import io.micronaut.core.annotation.Nullable;
 import io.micronaut.core.order.Ordered;
 import io.micronaut.http.HttpHeaders;
 import io.micronaut.http.HttpMethod;
 import io.micronaut.http.HttpRequest;
-import io.micronaut.http.HttpStatus;
+import io.micronaut.http.HttpResponse;
 import io.micronaut.http.annotation.RequestFilter;
 import io.micronaut.http.annotation.ServerFilter;
-import io.micronaut.http.exceptions.HttpStatusException;
 import io.micronaut.http.filter.ServerFilterPhase;
 import io.micronaut.http.server.exceptions.UnsupportedMediaException;
-import io.micronaut.security.authentication.AuthorizationException;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import org.zalando.problem.Problem;
+import org.zalando.problem.Status;
 
 /**
  * Refuses, before the security rules and the routing, a request no route should get: a path that is not in its
- * normal form (an empty segment, a path parameter, an encoded percent, period or backslash), which the path rules
- * could read in a way and the router in another, the method TRACE, and a body with a content type that is not one.
+ * normal form (an empty segment, a dot segment, a path parameter, an encoded slash, percent, period, semicolon or
+ * backslash, a control character), which the path rules could read in a way and the router in another, the method
+ * TRACE, and a body with a content type that is not one.
  * <p>
- * The refusal of a path is the one of a caller that is not authenticated, whatever its token.
+ * A path out of its normal form is an error of the client (RFC 9110, 15.5.1): 400 as a problem, with or without
+ * credentials, and never 401, which a client reads as an expired login. TRACE is a method the API does not implement:
+ * 501 as a problem, the same on every path, so that it tells nothing of the routes.
  */
 @ServerFilter(ServerFilter.MATCH_ALL_PATTERN)
 public class RequestFirewallFilter implements Ordered {
 
-    /** The attribute of a request this filter refuses. */
-    public static final String REFUSED = RequestFirewallFilter.class.getName() + ".refused";
-
-    private static final List<String> REFUSED_IN_PATH = List.of("//", ";", "\\", "%25", "%2e", "%3b", "%5c");
-    private static final List<String> NOT_A_PATH = List.of("%2f", "%00");
+    private static final List<String> REFUSED_IN_PATH = List.of("//", ";", "\\", "%2f", "%25", "%2e", "%3b", "%5c", "%00");
 
     @Override
     public int getOrder() {
@@ -36,18 +38,34 @@ public class RequestFirewallFilter implements Ordered {
     }
 
     @RequestFilter
-    public void filter(HttpRequest<?> request) {
+    @Nullable
+    public HttpResponse<?> filter(HttpRequest<?> request) {
         String path = request.getPath().toLowerCase(Locale.ROOT);
-        if (NOT_A_PATH.stream().anyMatch(path::contains)) {
-            throw new HttpStatusException(HttpStatus.BAD_REQUEST, HttpStatus.BAD_REQUEST.getReason());
+        if (!isNormal(path)) {
+            return refuse(request, Status.BAD_REQUEST, "The path is not in its normal form");
         }
-        if (request.getMethod() == HttpMethod.TRACE || REFUSED_IN_PATH.stream().anyMatch(path::contains)) {
-            request.setAttribute(REFUSED, Boolean.TRUE);
-            throw new AuthorizationException(null);
+        if (request.getMethod() == HttpMethod.TRACE) {
+            return refuse(request, Status.NOT_IMPLEMENTED, "The method TRACE is not implemented");
         }
         String contentType = request.getHeaders().get(HttpHeaders.CONTENT_TYPE);
         if (contentType != null && request.getContentLength() > 0 && request.getContentType().isEmpty()) {
             throw new UnsupportedMediaException(contentType, List.of());
         }
+        return null;
+    }
+
+    private static boolean isNormal(String path) {
+        if (REFUSED_IN_PATH.stream().anyMatch(path::contains) || path.chars().anyMatch(RequestFirewallFilter::isControl)) {
+            return false;
+        }
+        return Arrays.stream(path.split("/")).noneMatch(segment -> segment.equals(".") || segment.equals(".."));
+    }
+
+    private static boolean isControl(int character) {
+        return character < 0x20 || (character >= 0x7f && character <= 0x9f);
+    }
+
+    private static HttpResponse<?> refuse(HttpRequest<?> request, Status status, String detail) {
+        return ProblemHandler.create(Problem.builder().withStatus(status).withDetail(detail).build(), request, null);
     }
 }

@@ -43,6 +43,10 @@ package <%= entityAbsolutePackage %>.web.rest;
     const validatedRelationships = requiredRelationships.filter(relationship => !relationship.id);
     // An id given by the caller, not generated: the tests give one to each record.
     const givenId = !primaryKey.autoGenerate;
+    // An id the caller gives as text, which has to be a segment of the URL of its record.
+    const segmentId = givenId && idType === 'String' && !isUsingMapsId;
+    // An id with rules of its own, which may refuse a value before the check of the segment.
+    const validatedId = primaryKey.fields.some(field => field.fieldValidate);
     const hasUuid = idType === 'UUID' || (givenId && idType === 'String') || testFields.some(field => field.fieldType === 'UUID') || (jpaMetamodelFiltering && requiredRelationships.some(relationship => relationship.otherEntity.primaryKey?.type === 'UUID'));
 
     // The filters of the fields, by the operations their filter class has.
@@ -96,6 +100,9 @@ import <%= entityAbsolutePackage %>.service.dto.<%= dtoClass %>;
 import <%= entityAbsolutePackage %>.service.mapper.<%= entityClass %>Mapper;
 <%_ } _%>
 import <%= packageName %>.test.util.TestUtil;
+<%_ if (!readOnly && idType === 'String') { _%>
+import <%= packageName %>.util.PathSegment;
+<%_ } _%>
 <%_ if (!readOnly || jpaMetamodelFiltering) { _%>
 import <%= packageName %>.web.rest.errors.ErrorConstants;
 <%_ } _%>
@@ -471,7 +478,7 @@ _%>
 
         assertThat(response.status().getCode()).isEqualTo(HttpStatus.CREATED.getCode());
         String id = String.valueOf(response.body().get<%= primaryKey.nameCapitalized %>());
-        assertThat(response.header(HttpHeaders.LOCATION)).isEqualTo(ENTITY_API_URL + "/" + id);
+        assertThat(response.header(HttpHeaders.LOCATION)).isEqualTo(ENTITY_API_URL + "/" + <% if (idType === 'String') { %>PathSegment.encode(id)<% } else { %>id<% } %>);
         assertThat(response.header("X-" + applicationName + "-alert")).isEqualTo(<%- alertOf('created', 'id') %>);
         assertThat(response.header("X-" + applicationName + "-params")).isEqualTo(id);
 
@@ -506,6 +513,75 @@ _%>
         // Validate the <%= entityClass %> in the database
         assertThat(<%= entityInstance %>Repository.findAll()).hasSize(databaseSizeBeforeCreate);
     }
+  <%_ if (segmentId) { _%>
+
+    @Test
+    public void create<%= entityClass %>WithIdOutOfAPathSegment() throws Exception {
+        int databaseSizeBeforeCreate = <%= entityInstance %>Repository.findAll().size();
+
+        for (String id : List.of("", ".", "..", "a/b", "a\\b", "a%b", "a;b", "a\u0000b", "a\nb", "a\u0085b")) {
+            <%= persistInstance %>.set<%= primaryKey.nameCapitalized %>(id);
+    <%_ if (usesDto) { _%>
+            <%= dtoClass %> <%= dtoInstance %> = <%= entityInstance %>Mapper.toDto(<%= persistInstance %>);
+    <%_ } _%>
+
+            // An id the clients could not put in a URL is refused before it is saved
+            HttpResponse<?> response = exchange(client, HttpRequest.POST(ENTITY_API_URL, <%= httpEntityInstance %>));
+
+    <%_ if (validatedId) { _%>
+            assertThat(response.status().getCode()).as(id).isEqualTo(HttpStatus.BAD_REQUEST.getCode());
+            assertThat(problem(response).get("message")).as(id).isIn("error.idinvalid", "error.validation");
+    <%_ } else { _%>
+            assertBadRequestAlert(response, "idinvalid");
+    <%_ } _%>
+        }
+
+        // Validate the <%= entityClass %> in the database
+        assertThat(<%= entityInstance %>Repository.findAll()).hasSize(databaseSizeBeforeCreate);
+    }
+
+    @Test
+    public void create<%= entityClass %>WithoutId() throws Exception {
+        int databaseSizeBeforeCreate = <%= entityInstance %>Repository.findAll().size();
+        <%= persistInstance %>.set<%= primaryKey.nameCapitalized %>(null);
+    <%_ if (usesDto) { _%>
+        <%= dtoClass %> <%= dtoInstance %> = <%= entityInstance %>Mapper.toDto(<%= persistInstance %>);
+    <%_ } _%>
+
+        HttpResponse<?> response = exchange(client, HttpRequest.POST(ENTITY_API_URL, <%= httpEntityInstance %>));
+
+    <%_ if (primaryKey.fields.some(field => field.fieldValidationRequired)) { _%>
+        // An id given by the caller is a required field
+        assertThat(response.status().getCode()).isEqualTo(HttpStatus.BAD_REQUEST.getCode());
+        assertThat(fieldErrors(response)).extracting(error -> error.get("field")).containsExactly("<%= primaryKey.name %>");
+    <%_ } else { _%>
+        assertBadRequestAlert(response, "idnull");
+    <%_ } _%>
+        assertThat(<%= entityInstance %>Repository.findAll()).hasSize(databaseSizeBeforeCreate);
+    }
+    <%_ if (!validatedId) { _%>
+
+    @Test
+    public void create<%= entityClass %>WithIdToEncode() throws Exception {
+        String id = " a b?#&+'\"é. ";
+        <%= persistInstance %>.set<%= primaryKey.nameCapitalized %>(id);
+      <%_ if (usesDto) { _%>
+        <%= dtoClass %> <%= dtoInstance %> = <%= entityInstance %>Mapper.toDto(<%= persistInstance %>);
+      <%_ } _%>
+
+        HttpResponse<?> response = exchange(client, HttpRequest.POST(ENTITY_API_URL, <%= httpEntityInstance %>));
+
+        assertThat(response.status().getCode()).isEqualTo(HttpStatus.CREATED.getCode());
+        String location = response.header(HttpHeaders.LOCATION);
+        assertThat(location).isEqualTo(ENTITY_API_URL + "/%20a%20b%3F%23%26%2B%27%22%C3%A9.%20");
+
+        // The record is read at its Location, with the id decoded
+        HttpResponse<<%= httpEntityClass %>> found = exchange(client, HttpRequest.GET(location), <%= httpEntityClass %>.class);
+        assertThat(found.status().getCode()).isEqualTo(HttpStatus.OK.getCode());
+        assertThat(found.body().get<%= primaryKey.nameCapitalized %>()).isEqualTo(id);
+    }
+    <%_ } _%>
+  <%_ } _%>
   <%_ for (const field of requiredFields) { _%>
 
     @Test

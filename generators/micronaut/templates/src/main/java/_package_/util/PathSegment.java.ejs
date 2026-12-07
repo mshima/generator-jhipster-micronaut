@@ -1,0 +1,33 @@
+package <%= packageName %>.util;
+
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+
+/**
+ * An identifier as a segment of the path of a URL, where the clients put it to reach its record.
+ */
+public final class PathSegment {
+
+    private PathSegment() {}
+
+    /**
+     * Whether an identifier can be a segment of a path: not empty, not {@code .} nor {@code ..}, and without a slash,
+     * a backslash, a percent, a semicolon or a control character, which the requests refuse in a path even encoded.
+     */
+    public static boolean isValid(String id) {
+        if (id.isEmpty() || id.equals(".") || id.equals("..")) {
+            return false;
+        }
+        return id
+            .chars()
+            .noneMatch(character -> "/\\%;".indexOf(character) >= 0 || character < 0x20 || (character >= 0x7f && character <= 0x9f));
+    }
+
+    /**
+     * The identifier encoded as a segment of a path: a space, {@code ?}, {@code #}, {@code &}, {@code +} or an accent
+     * goes in the URL percent-encoded, and the route reads it decoded.
+     */
+    public static String encode(Object id) {
+        return URLEncoder.encode(String.valueOf(id), StandardCharsets.UTF_8).replace("+", "%20");
+    }
+}

@@ -141,6 +141,7 @@ export const serverFiles = {
     javaMainPackageTemplatesBlock({
       templates: [
         'util/HeaderUtil.java',
+        'util/PathSegment.java',
         'util/JHipsterProperties.java',
         'util/MergePatch.java',
         'util/PageableRequestBinder.java',

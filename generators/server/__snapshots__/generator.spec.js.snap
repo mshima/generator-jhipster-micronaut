@@ -269,6 +269,9 @@ exports[`SubGenerator server of micronaut JHipster blueprint > run > should succ
   "src/main/java/com/mycompany/myapp/util/PaginationUtil.java": {
     "stateCleared": "modified",
   },
+  "src/main/java/com/mycompany/myapp/util/PathSegment.java": {
+    "stateCleared": "modified",
+  },
   "src/main/java/com/mycompany/myapp/util/package-info.java": {
     "stateCleared": "modified",
   },

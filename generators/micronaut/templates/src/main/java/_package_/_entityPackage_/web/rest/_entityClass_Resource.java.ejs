@@ -58,6 +58,9 @@ import <%= packageName %>.util.QueryCriteria;
 <%_ } _%>
 
 import <%= packageName %>.util.HeaderUtil;
+<%_ if (primaryKey.type === 'String') { _%>
+import <%= packageName %>.util.PathSegment;
+<%_ } _%>
 <%_ if (!readOnly && updatableEntity) { _%>
 import <%= packageName %>.util.MergePatch;
 <%_ } _%>
@@ -171,7 +174,7 @@ _%><%- include('../../partials_entity/inject_template', {viaService: viaService,
      * {@code POST  /<%= entityApiUrl %>} : Create a new <%= entityInstance %>.
      *
      * @param <%= instanceName %> the <%= instanceName %> to create.
-     * @return the {@link HttpResponse} with status {@code 201 (Created)} and with body the new <%= instanceName %>, or with status {@code 400 (Bad Request)} if the <%= entityInstance %> has already an ID.
+     * @return the {@link HttpResponse} with status {@code 201 (Created)} and with body the new <%= instanceName %>, or with status {@code 400 (Bad Request)} if the <%= entityInstance %> has already an ID<% if (!primaryKey.autoGenerate) { %>, has none, or has one that cannot be a segment of its URL<% } %>.
      * @throws URISyntaxException if the Location URI syntax is incorrect.
      */
   <%_ if (entityInstance.toLowerCase() === "post") { _%>
@@ -190,6 +193,16 @@ _%><%- include('../../partials_entity/inject_template', {viaService: viaService,
             throw new BadRequestAlertException("A new <%= entityInstance %> cannot already have an ID", ENTITY_NAME, "idexists");
         }
   <%_ } else { _%>
+    <%_ if (!isUsingMapsId) { _%>
+        if (<%= instanceName %>.get<%= primaryKey.nameCapitalized %>() == null) {
+            throw new BadRequestAlertException("Invalid id", ENTITY_NAME, "idnull");
+        }
+      <%_ if (primaryKey.type === 'String') { _%>
+        if (!PathSegment.isValid(<%= instanceName %>.get<%= primaryKey.nameCapitalized %>())) {
+            throw new BadRequestAlertException("Invalid ID", ENTITY_NAME, "idinvalid");
+        }
+      <%_ } _%>
+    <%_ } _%>
         if (<%= entityInstance %>Repository.existsById(<%= instanceName %>.get<%= primaryKey.nameCapitalized %>())) {
             throw new BadRequestAlertException("A new <%= entityInstance %> cannot already have an ID", ENTITY_NAME, "idexists");
         }
@@ -198,7 +211,7 @@ _%><%- include('../../partials_entity/inject_template', {viaService: viaService,
         <%= instanceName %>.setId(UUID.randomUUID());
   <%_ } _%>
 <%- include('../../partials_entity/save_template', {viaService: viaService, returnDirectly: false, isUsingMapsId: isUsingMapsId, mapsIdAssoc: mapsIdAssoc, isController: true, isUpdate: false}); -%>
-        URI location = new URI("/api/<%= entityApiUrl %>/" + result.get<%= primaryKey.nameCapitalized %>());
+        URI location = new URI("/api/<%= entityApiUrl %>/" + <% if (primaryKey.type === 'String') { %>PathSegment.encode(result.get<%= primaryKey.nameCapitalized %>())<% } else { %>result.get<%= primaryKey.nameCapitalized %>()<% } %>);
         return HttpResponse.created(result).headers(headers -> {
             headers.location(location);
             HeaderUtil.createEntityCreationAlert(headers, applicationName, <%= enableTranslation %>, ENTITY_NAME, result.get<%= primaryKey.nameCapitalized %>().toString());

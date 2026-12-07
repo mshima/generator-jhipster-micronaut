@@ -269,6 +269,9 @@ exports[`SubGenerator server of micronaut JHipster blueprint > run > should succ
   "src/main/java/com/mycompany/myapp/util/PaginationUtil.java": {
     "stateCleared": "modified",
   },
+  "src/main/java/com/mycompany/myapp/util/PathSegment.java": {
+    "stateCleared": "modified",
+  },
   "src/main/java/com/mycompany/myapp/util/package-info.java": {
     "stateCleared": "modified",
   },
@@ -844,6 +847,9 @@ exports[`SubGenerator server of micronaut JHipster blueprint > with gradle build
   "src/main/java/com/mycompany/myapp/util/PaginationUtil.java": {
     "stateCleared": "modified",
   },
+  "src/main/java/com/mycompany/myapp/util/PathSegment.java": {
+    "stateCleared": "modified",
+  },
   "src/main/java/com/mycompany/myapp/util/package-info.java": {
     "stateCleared": "modified",
   },
@@ -1384,6 +1390,9 @@ exports[`SubGenerator server of micronaut JHipster blueprint > with maven build 
     "stateCleared": "modified",
   },
   "src/main/java/com/mycompany/myapp/util/PaginationUtil.java": {
+    "stateCleared": "modified",
+  },
+  "src/main/java/com/mycompany/myapp/util/PathSegment.java": {
     "stateCleared": "modified",
   },
   "src/main/java/com/mycompany/myapp/util/package-info.java": {
@@ -1941,6 +1950,9 @@ exports[`SubGenerator server of micronaut JHipster blueprint > with some entitie
     "stateCleared": "modified",
   },
   "src/main/java/com/mycompany/myapp/util/PaginationUtil.java": {
+    "stateCleared": "modified",
+  },
+  "src/main/java/com/mycompany/myapp/util/PathSegment.java": {
     "stateCleared": "modified",
   },
   "src/main/java/com/mycompany/myapp/util/package-info.java": {

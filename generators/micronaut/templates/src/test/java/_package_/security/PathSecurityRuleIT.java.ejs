@@ -17,6 +17,7 @@ import io.micronaut.http.HttpMethod;
 import io.micronaut.http.HttpRequest;
 import io.micronaut.http.HttpResponse;
 import io.micronaut.http.HttpStatus;
+import io.micronaut.http.MutableHttpRequest;
 import io.micronaut.http.annotation.Controller;
 import io.micronaut.http.annotation.Get;
 import io.micronaut.http.annotation.Post;
@@ -185,50 +186,43 @@ public class PathSecurityRuleIT {
         }
     }
 
-<%_ if (authenticationTypeJwt || authenticationTypeOauth2) { _%>
     @Test
-    public void pathOutOfItsNormalFormIsUnauthorized() {
-        for (String path : List.of("/api/path-security-test;a=b", "/api/%2e/path-security-test", "/api/path-security-test%25")) {
-            HttpResponse<?> response = exchange(client, asAdmin(HttpRequest.GET(path)));
+    public void pathOutOfItsNormalFormIsABadRequest() {
+        // The test client sends a double slash as one: that case is the same check of the path
+        List<String> paths = List.of(
+            "/api/path-security-test;a=b",
+            "/api/%2e/path-security-test",
+            "/api/x/../path-security-test",
+            "/api/./path-security-test",
+            "/api/path-security-test%2fa",
+            "/api/path-security-test%25",
+            "/api/path-security-test%3b",
+            "/api/path-security-test%5c"
+        );
+        for (String path : paths) {
+            for (MutableHttpRequest<?> request : List.of(HttpRequest.GET(path), asAdmin(HttpRequest.GET(path)))) {
+                HttpResponse<?> response = exchange(client, request);
 
-            assertThat(response.status().getCode()).as(path).isEqualTo(HttpStatus.UNAUTHORIZED.getCode());
-            assertThat(response.header(HttpHeaders.WWW_AUTHENTICATE)).startsWith("Bearer resource_metadata=");
+                assertThat(response.status().getCode()).as(path).isEqualTo(HttpStatus.BAD_REQUEST.getCode());
+                assertThat(response.header(HttpHeaders.WWW_AUTHENTICATE)).as(path).isNull();
+                assertThat(problem(response).get("message")).as(path).isEqualTo("error.http.400");
+            }
         }
     }
 
     @Test
-    public void traceIsUnauthorized() {
-        HttpResponse<?> response = exchange(client, asAdmin(HttpRequest.create(HttpMethod.TRACE, "/api/path-security-test")));
+    public void traceIsNotImplemented() {
+        for (String path : List.of("/api/path-security-test", "/api/nothing", "/")) {
+            for (MutableHttpRequest<?> request : List.of(
+                HttpRequest.create(HttpMethod.TRACE, path),
+                asAdmin(HttpRequest.create(HttpMethod.TRACE, path))
+            )) {
+                HttpResponse<?> response = exchange(client, request);
 
-        assertThat(response.status().getCode()).isEqualTo(HttpStatus.UNAUTHORIZED.getCode());
-    }
-
-<%_ } else { _%>
-    @Test
-    public void pathOutOfItsNormalFormIsForbidden() {
-        for (String path : List.of("/api/path-security-test;a=b", "/api/%2e/path-security-test", "/api/path-security-test%25")) {
-            HttpResponse<?> response = exchange(client, HttpRequest.GET(path));
-
-            assertThat(response.status().getCode()).as(path).isEqualTo(HttpStatus.FORBIDDEN.getCode());
-            assertThat(response.getBody()).as(path).isEmpty();
+                assertThat(response.status().getCode()).as(path).isEqualTo(HttpStatus.NOT_IMPLEMENTED.getCode());
+                assertThat(problem(response).get("message")).as(path).isEqualTo("error.http.501");
+            }
         }
-    }
-
-    @Test
-    public void traceIsForbidden() {
-        HttpResponse<?> response = exchange(client, HttpRequest.create(HttpMethod.TRACE, "/api/path-security-test"));
-
-        assertThat(response.status().getCode()).isEqualTo(HttpStatus.FORBIDDEN.getCode());
-        assertThat(response.getBody()).isEmpty();
-    }
-
-<%_ } _%>
-    @Test
-    public void encodedSlashIsABadRequest() {
-        HttpResponse<?> response = exchange(client, asAdmin(HttpRequest.GET("/api/path-security-test%2fa")));
-
-        assertThat(response.status().getCode()).isEqualTo(HttpStatus.BAD_REQUEST.getCode());
-        assertThat(problem(response).get("message")).isEqualTo("error.http.400");
     }
 
     @Test

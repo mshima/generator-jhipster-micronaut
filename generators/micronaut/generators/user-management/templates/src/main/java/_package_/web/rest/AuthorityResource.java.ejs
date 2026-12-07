@@ -4,6 +4,7 @@ import <%= packageName %>.domain.Authority;
 import <%= packageName %>.repository.AuthorityRepository;
 import <%= packageName %>.security.AuthoritiesConstants;
 import <%= packageName %>.util.HeaderUtil;
+import <%= packageName %>.util.PathSegment;
 import <%= packageName %>.web.rest.errors.BadRequestAlertException;
 import io.micronaut.context.annotation.Value;
 import io.micronaut.http.HttpResponse;
@@ -49,18 +50,21 @@ public class AuthorityResource {
      * {@code POST  /authorities} : Create a new authority.
      *
      * @param authority the authority to create.
-     * @return the {@link HttpResponse} with status {@code 201 (Created)} and with body the new authority, or with status {@code 400 (Bad Request)} if the authority already exists.
+     * @return the {@link HttpResponse} with status {@code 201 (Created)} and with body the new authority, or with status {@code 400 (Bad Request)} if the authority already exists or its name cannot be a segment of its URL.
      * @throws URISyntaxException if the Location URI syntax is incorrect.
      */
     @Post
     @ExecuteOn(TaskExecutors.BLOCKING)
     public HttpResponse<Authority> createAuthority(@Valid @Body Authority authority) throws URISyntaxException {
         log.debug("REST request to save Authority : {}", authority);
+        if (!PathSegment.isValid(authority.getName())) {
+            throw new BadRequestAlertException("Invalid ID", ENTITY_NAME, "idinvalid");
+        }
         if (authorityRepository.existsById(authority.getName())) {
             throw new BadRequestAlertException("authority already exists", ENTITY_NAME, "idexists");
         }
         Authority result = authorityRepository.save(authority);
-        URI location = new URI("/api/authorities/" + result.getName());
+        URI location = new URI("/api/authorities/" + PathSegment.encode(result.getName()));
         return HttpResponse.created(result).headers(headers -> {
             headers.location(location);
             HeaderUtil.createEntityCreationAlert(headers, applicationName, <%= enableTranslation %>, ENTITY_NAME, result.getName());
